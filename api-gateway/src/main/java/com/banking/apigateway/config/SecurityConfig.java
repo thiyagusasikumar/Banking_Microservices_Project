@@ -28,8 +28,9 @@ public class SecurityConfig {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .authorizeExchange(exchanges -> exchanges
+                        .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
-                        .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/public/register", "/auth/refresh").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/public/register", "/auth/refresh","/auth/forgot-password" ).permitAll()
                         // Account operations are for service-to-service calls, not public clients.
                         .pathMatchers("/api/v1/accounts/operations", "/api/v1/accounts/operations/**").denyAll()
                         .anyExchange().authenticated())
@@ -42,6 +43,7 @@ public class SecurityConfig {
             @Value("${gateway.cors.allowed-origins}") List<String> allowedOrigins) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(allowedOrigins);
+        cors.setAllowCredentials(true);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Idempotency-Key", "Last-Event-ID"));
         cors.setExposedHeaders(List.of("Location"));

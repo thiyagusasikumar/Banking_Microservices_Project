@@ -52,6 +52,39 @@ services:
       timeout: 3s
       retries: 20
 
+  account-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: account_db
+      POSTGRES_USER: account_user
+      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?Set ACCOUNT_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - account-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U account_user -d account_db" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  notification-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: notification_user
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - notification-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U notification_user -d notification_db" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   keycloak:
     # Preserve the exact Keycloak 26.8.1 image used by the existing local realm.
     image: quay.io/keycloak/keycloak@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
@@ -171,15 +204,15 @@ services:
     environment:
       <<: [*app-environment, *jwt-environment]
       SERVER_PORT: 8082
-      SPRING_DATASOURCE_URL: jdbc:postgresql://transaction-db:5432/baccount_db
-      SPRING_DATASOURCE_USERNAME: ${BANKING_DB_USERNAME:-banking_local}
-      SPRING_DATASOURCE_PASSWORD: ${BANKING_DB_PASSWORD:?Set BANKING_DB_PASSWORD in .env}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://account-db:5432/account_db
+      SPRING_DATASOURCE_USERNAME: ${ACCOUNT_DB_USERNAME:-account_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACCOUNT_DB_PASSWORD:?Set ACCOUNT_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:8082:8082"
     depends_on:
       eureka-server:
         condition: service_healthy
-      transaction-db:
+      account-db:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -244,9 +277,9 @@ services:
     environment:
       <<: [*app-environment, *jwt-environment]
       SERVER_PORT: 8085
-      SPRING_DATASOURCE_URL: jdbc:postgresql://transaction-db:5432/notification_db
-      SPRING_DATASOURCE_USERNAME: ${BANKING_DB_USERNAME:-banking_local}
-      SPRING_DATASOURCE_PASSWORD: ${BANKING_DB_PASSWORD:?Set BANKING_DB_PASSWORD in .env}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://notification-db:5432/notification_db
+      SPRING_DATASOURCE_USERNAME: ${NOTIFICATION_DB_USERNAME:-notification_user}
+      SPRING_DATASOURCE_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
       SPRING_MAIL_HOST: mailpit
       SPRING_MAIL_PORT: 1025
       MAIL_USERNAME: banking-local@example.test
@@ -258,7 +291,7 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      transaction-db:
+      notification-db:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -324,7 +357,9 @@ services:
 
 volumes:
   transaction-db-data:
+  notification-db-data:
   auth-db-data:
+  account-db-data:
   keycloak-data:
   kafka-data:
   mailpit-data:
