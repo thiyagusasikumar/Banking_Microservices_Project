@@ -16,17 +16,24 @@ import java.util.Optional;
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
     @Query("""
-            SELECT n FROM Notification n
-            WHERE n.recipientId = :recipientId
-              AND (:query IS NULL OR :query = ''
-                   OR LOWER(n.title) LIKE LOWER(CONCAT('%', :query, '%'))
-                   OR LOWER(n.message) LIKE LOWER(CONCAT('%', :query, '%')))
-            """)
+    SELECT n
+    FROM Notification n
+    WHERE n.recipientId = :recipientId
+    AND (
+        :filter = 'ALL'
+        OR (:filter = 'READ' AND n.read = true)
+        OR (:filter = 'UNREAD' AND n.read = false)
+    )
+    AND (
+        LOWER(n.title) LIKE LOWER(CONCAT('%', :query, '%'))
+        OR LOWER(n.message) LIKE LOWER(CONCAT('%', :query, '%'))
+    )
+    """)
     Page<Notification> searchNotification(
             @Param("recipientId") Long recipientId,
             @Param("query") String query,
-            Pageable pageable
-    );
+            @Param("filter") String filter,
+            Pageable pageable);
 
     Optional<Notification> findByIdAndRecipientId(Long id, Long recipientId);
 

@@ -20,8 +20,8 @@ public class NotificationController {
 
     @GetMapping("/getAll")
     public ResponseEntity<Page<NotificationResponse>> getALlNotifications(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String query, @RequestParam(defaultValue = "0") int page
-            , @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "createdAt") String sortBy, @RequestParam(defaultValue = "asc") String direction) {
-        return ResponseEntity.ok(notificationService.searchNotification(query, page, size, sortBy, direction, jwt));
+            , @RequestParam(defaultValue = "10") int size, @RequestParam(defaultValue = "createdAt") String sortBy,@RequestParam(defaultValue = "ALL")String filter, @RequestParam(defaultValue = "desc") String direction) {
+        return ResponseEntity.ok(notificationService.searchNotification(query, page, size, sortBy, filter, direction, jwt));
     }
 
     @PatchMapping("/markAsRead/{id}")

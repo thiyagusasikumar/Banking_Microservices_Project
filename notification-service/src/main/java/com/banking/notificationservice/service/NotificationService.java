@@ -10,7 +10,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 
 public interface NotificationService {
-    Page<NotificationResponse> searchNotification(String query, int page, int size, String sortBy, String direction, Jwt jwt);
+    Page<NotificationResponse> searchNotification(
+            String query, int page, int size, String sortBy, String filter, String direction, Jwt jwt);
 
     NotificationResponse getNotificationById(Long id, Jwt jwt);
 
