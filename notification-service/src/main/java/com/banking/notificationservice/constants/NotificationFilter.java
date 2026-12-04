@@ -1,4 +1,7 @@
 package com.banking.notificationservice.constants;
 
-public class NotificationFilter {
+public enum NotificationFilter {
+    ALL,
+    READ,
+    UNREAD,
 }

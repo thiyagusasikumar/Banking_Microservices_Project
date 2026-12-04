@@ -3,6 +3,7 @@ package com.banking.notificationservice.service.Imp;
 
 import com.banking.notificationservice.constants.EmailStatus;
 import com.banking.notificationservice.constants.EmailType;
+import com.banking.notificationservice.constants.NotificationFilter;
 import com.banking.notificationservice.constants.NotificationType;
 import com.banking.notificationservice.dto.*;
 import com.banking.notificationservice.entity.EmailOutbox;
@@ -41,7 +42,8 @@ public class NotificationServiceImpl implements NotificationService {
 
 
     @Override
-    public Page<NotificationResponse> searchNotification(String query, int page, int size, String sortBy, String direction, Jwt jwt) {
+    public Page<NotificationResponse> searchNotification(
+            String query, int page, int size, String sortBy, String filter, String direction, Jwt jwt) {
         Long recipientId = requireCustomerId(jwt);
         if (page < 0) {
             throw new IllegalArgumentException("Page must be zero or greater.");
@@ -52,14 +54,33 @@ public class NotificationServiceImpl implements NotificationService {
         if (sortBy == null || !SORT_FIELDS.contains(sortBy)) {
             throw new IllegalArgumentException("Sort field must be one of: read, createdAt.");
         }
-        String normalizedDirection = direction == null ? "" : direction.toUpperCase(Locale.ROOT);
+        String normalizedDirection =
+                direction == null
+                        ? "DESC"
+                        : direction.trim().toUpperCase(Locale.ROOT);
+
         if (!SORT_DIRECTIONS.contains(normalizedDirection)) {
-            throw new IllegalArgumentException("Sort direction must be either asc or desc.");
+            throw new IllegalArgumentException(
+                    "Sort direction must be either asc or desc.");
         }
-        Sort.Direction sortDirection = Sort.Direction.valueOf(normalizedDirection);
+        NotificationFilter notificationFilter;
+
+        try {
+            notificationFilter = NotificationFilter.valueOf(
+                    filter == null ? "ALL" : filter.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+             throw new IllegalArgumentException("Filter must be one of: ALL or READ or UNREAD.");
+        }
+
+        Sort.Direction sortDirection =
+                Sort.Direction.valueOf(normalizedDirection);
         Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sortBy));
 
-        Page<Notification> notificationPage = notificationRepository.searchNotification(recipientId, query == null || query.isBlank() ? null : query.trim(), pageable);
+        Page<Notification> notificationPage = notificationRepository.searchNotification(
+                recipientId,
+                query == null || query.isBlank() ? "" : query.trim(),
+                notificationFilter.name(),
+                pageable);
 
         return notificationPage.map(notificationMapper::toNotificationResponse);
 
@@ -212,15 +233,15 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setRecipientName(event.customerName());
         notification.setRecipientEmail(event.email());
         notification.setOccurredAt(event.occurredAt());
-        notification.setTitle(switch (notificationType)
-        {
+        notification.setTitle(switch (notificationType) {
             case REGISTRATION_COMPLETED -> "Registration Completed";
-            case SECURITY_ALERT ->  "Security Alert";
+            case SECURITY_ALERT -> "Security Alert";
             default -> "Auth service Completed";
         });
-        notification.setMessage(setNotificationMessage(event,notificationType));
+        notification.setMessage(setNotificationMessage(event, notificationType));
         return notification;
     }
+
     public Notification createReceiverMessage(TransactionEvent event) {
         Notification notification = new Notification();
         notification.setRecipientId(event.receiverId());
