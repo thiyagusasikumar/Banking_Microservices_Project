@@ -1,15 +1,20 @@
 package com.banking.authservice.Service;
 
 import com.banking.authservice.constants.EmployeeRoles;
+import com.banking.authservice.constants.ErrorCode;
 import com.banking.authservice.constants.Roles;
 import com.banking.authservice.dto.RegisterEmployeeRequest;
 import com.banking.authservice.dto.RegisterRequest;
 import com.banking.authservice.dto.UserUpdateRequest;
+import com.banking.authservice.dto.KeycloakTokenResponse;
+import com.banking.authservice.exception.AuthenticationFailedException;
 import com.banking.authservice.exception.KeyCloakCreationException;
 import com.banking.authservice.exception.DuplicateUserException;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
+import lombok.extern.slf4j.Slf4j;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
@@ -18,7 +23,6 @@ import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
@@ -26,13 +30,15 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
+@Slf4j
 public class KeycloakUserService {
     @Value("${keycloak.client-id}")
     private String clientId;
@@ -54,20 +60,95 @@ public class KeycloakUserService {
         this.restClient = restClient;
     }
 
-    public String createUser(RegisterRequest request) {
-        return createUser(getUser(request), Roles.CUSTOMER.name());
+    public String createUser(RegisterRequest request,String attemptId) {
+        UserRepresentation user = getUser(request);
+
+        Map<String, List<String>> attributes =
+                user.getAttributes() == null
+                        ? new HashMap<>()
+                        : new HashMap<>(user.getAttributes());
+
+        attributes.put(
+                "registration_attempt_id",
+                List.of(attemptId)
+        );
+
+        user.setAttributes(attributes);
+        return createUser(user, Roles.CUSTOMER.name());
     }
 
-    public String createEmployee(RegisterEmployeeRequest request, EmployeeRoles newRole) {
-        return createUser(getUser(request), newRole.name());
+    public String createEmployee(RegisterEmployeeRequest request, EmployeeRoles newRole, String attemptId) {
+        UserRepresentation user = getUser(request);
+
+        Map<String, List<String>> attributes =
+                user.getAttributes() == null
+                        ? new HashMap<>()
+                        : new HashMap<>(user.getAttributes());
+
+        attributes.put(
+                "registration_attempt_id",
+                List.of(attemptId)
+        );
+
+        user.setAttributes(attributes);
+        return createUser(user, newRole.name());
+    }
+    public Optional<UserRepresentation> findUserByRegistrationAttempt(
+            String attemptId) {
+
+        List<UserRepresentation> users = keycloak
+                .realm(realm)
+                .users()
+                .searchByAttributes(
+                        "registration_attempt_id:" + attemptId
+                );
+
+        if (users.isEmpty()) {
+            return Optional.empty();
+        }
+
+        if (users.size() > 1) {
+            throw new IllegalStateException(
+                    "Multiple Keycloak users found for registration attempt"
+            );
+        }
+
+        return Optional.of(users.get(0));
+    }
+
+    public void verifyCredentials(String userName, String password) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("grant_type", "password");
+        form.add("client_id", clientId);
+        form.add("client_secret", clientSecret);
+        form.add("username", userName);
+        form.add("password", password);
+
+        try {
+            KeycloakTokenResponse tokenResponse = restClient.post()
+                    .uri(serverUrl + "/realms/" + realm + "/protocol/openid-connect/token")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(form)
+                    .retrieve()
+                    .body(KeycloakTokenResponse.class);
+
+            if (tokenResponse == null || tokenResponse.getAccessToken() == null) {
+                throw new AuthenticationFailedException(ErrorCode.INVALID_USERNAME_OR_PASSWORD,"Invalid username or password");
+            }
+        } catch (HttpClientErrorException.BadRequest
+                 | HttpClientErrorException.Unauthorized ex) {
+            throw new AuthenticationFailedException(ErrorCode.INVALID_USERNAME_OR_PASSWORD,"Invalid username or password");
+        }
     }
 
     private UserRepresentation getUser(RegisterRequest request) {
-        return buildUser(request.getUserName(), request.getEmail(), request.getFirstName(), request.getLastName(), request.getPassword());
+        return buildUser(request.getUserName(), request.getEmail(), request.getFirstName(),
+                request.getLastName(), request.getPassword(), request.getPhoneNumber());
     }
 
     private UserRepresentation getUser(RegisterEmployeeRequest request) {
-        return buildUser(request.getUseName(), request.getEmail(), request.getFirstName(), request.getLastName(), request.getPassword());
+        return buildUser(request.getUserName(), request.getEmail(), request.getFirstName(),
+                request.getLastName(), request.getPassword(), request.getPhoneNumber());
     }
 
     private UserRepresentation buildUser(
@@ -75,13 +156,17 @@ public class KeycloakUserService {
             String email,
             String firstName,
             String lastName,
-            String rawPassword) {
+            String rawPassword,
+            String phoneNumber) {
         UserRepresentation user = new UserRepresentation();
         user.setUsername(username);
         user.setEmail(email);
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setEnabled(true);
+        if (phoneNumber != null) {
+            user.setAttributes(Map.of("phoneNumber", List.of(phoneNumber)));
+        }
 
         CredentialRepresentation password = new CredentialRepresentation();
         password.setType(CredentialRepresentation.PASSWORD);
@@ -162,11 +247,10 @@ public class KeycloakUserService {
         userResource.update(representation);
     }
 
-    public Map<String, Object> refreshToken(String refreshToken) {
+    public KeycloakTokenResponse refreshToken(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Refresh token is required");
+            throw new AuthenticationFailedException(
+                    ErrorCode.REFRESH_TOKEN_INVALID, "Refresh token is required");
         }
 
         String url = serverUrl + "/realms/" + realm
@@ -188,12 +272,12 @@ public class KeycloakUserService {
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(form)
                     .retrieve()
-                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+                    .body(KeycloakTokenResponse.class);
 
         } catch (HttpClientErrorException.BadRequest
                  | HttpClientErrorException.Unauthorized ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
+            throw new AuthenticationFailedException(
+                    ErrorCode.REFRESH_TOKEN_INVALID,
                     "Refresh token is invalid or expired");
         }
     }
@@ -217,32 +301,116 @@ public class KeycloakUserService {
         userResource.update(representation);
     }
     public void deactivateUser(String keycloakUserId) {
-        UserResource userResource = keycloak
-                .realm(realm)
-                .users()
-                .get(keycloakUserId);
-
-        UserRepresentation representation =
-                userResource.toRepresentation();
-
-        if (representation == null) {
-            throw new UsernameNotFoundException("User not found");
-        }
-        representation.setEnabled(false);
-        userResource.update(representation);
+        setUserEnabled(keycloakUserId, false);
     }
-    public void activateUser(String keycloakUserId) {
-        UserResource userResource = keycloak
-                .realm(realm)
-                .users()
-                .get(keycloakUserId);
 
-        UserRepresentation representation =
-                userResource.toRepresentation();
-        if (representation == null) {
-            throw new UsernameNotFoundException("User not found");
+    public void activateUser(String keycloakUserId) {
+        setUserEnabled(keycloakUserId, true);
+    }
+
+    private void setUserEnabled(String keycloakUserId, boolean enabled) {
+        try {
+            UserResource userResource = keycloak.realm(realm).users().get(keycloakUserId);
+            UserRepresentation representation = userResource.toRepresentation();
+            if (representation == null) {
+                throw new UsernameNotFoundException("User not found");
+            }
+            representation.setEnabled(enabled);
+            userResource.update(representation);
+        } catch (WebApplicationException | ProcessingException ex) {
+            throw new KeyCloakCreationException("Identity provider could not update user status", ex);
         }
-        representation.setEnabled(true);
-        userResource.update(representation);
+    }
+    public List<String> getUserRealmRoles(String keycloakUserId) {
+
+        return keycloak.realm(realm)
+                .users()
+                .get(keycloakUserId)
+                .roles()
+                .realmLevel()
+                .listAll()
+                .stream()
+                .map(RoleRepresentation::getName)
+                .toList();
+    }
+
+    public void ensureRealmRole(String keycloakUserId, String roleName) {
+        RealmResource realmResource = keycloak.realm(realm);
+        UserResource userResource = realmResource.users().get(keycloakUserId);
+
+        boolean alreadyAssigned = userResource.roles()
+                .realmLevel()
+                .listAll()
+                .stream()
+                .anyMatch(role -> roleName.equals(role.getName()));
+        if (!alreadyAssigned) {
+            RoleRepresentation role = realmResource.roles()
+                    .get(roleName)
+                    .toRepresentation();
+            userResource.roles()
+                    .realmLevel()
+                    .add(List.of(role));
+        }
+    }
+    public void sendVerificationEmail(String keycloakUserId) {
+        sendRequiredActionEmail(keycloakUserId, "VERIFY_EMAIL");
+    }
+
+    public void sendPasswordResetEmail(String keycloakUserId) {
+        sendRequiredActionEmail(keycloakUserId, "UPDATE_PASSWORD");
+    }
+
+    private void sendRequiredActionEmail(String keycloakUserId, String action) {
+        String url = UriComponentsBuilder
+                .fromUriString(serverUrl)
+                .pathSegment(
+                        "admin",
+                        "realms",
+                        realm,
+                        "users",
+                        keycloakUserId,
+                        "execute-actions-email"
+                )
+                .build()
+                .encode()
+                .toUriString();
+
+        restClient.put()
+                .uri(url)
+                .header(
+                        HttpHeaders.AUTHORIZATION,
+                        "Bearer " + getAdminAccessToken()
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(List.of(action))
+                .retrieve()
+                .toBodilessEntity();
+        log.info("Keycloak action email requested: action={}", action);
+    }
+    private String getAdminAccessToken() {
+
+        MultiValueMap<String, String> form =
+                new LinkedMultiValueMap<>();
+
+        form.add("grant_type", "client_credentials");
+        form.add("client_id", clientId);
+        form.add("client_secret", clientSecret);
+
+        Map<String, Object> response = restClient.post()
+                .uri(serverUrl + "/realms/" + realm
+                        + "/protocol/openid-connect/token")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(form)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+
+        if (response == null ||
+                response.get("access_token") == null) {
+            throw new IllegalStateException(
+                    "Failed to obtain Keycloak admin access token"
+            );
+        }
+
+        return response.get("access_token").toString();
     }
 }

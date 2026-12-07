@@ -3,6 +3,8 @@ package com.banking.accountservice.controller;
 
 import com.banking.accountservice.constant.AccountStatus;
 import com.banking.accountservice.constant.AccountType;
+import com.banking.accountservice.dto.AccountOperationRequest;
+import com.banking.accountservice.dto.AccountOperationResponse;
 import com.banking.accountservice.dto.AccountResponse;
 import com.banking.accountservice.dto.BalanceResponse;
 import com.banking.accountservice.dto.CreateAccountRequest;
@@ -10,11 +12,12 @@ import com.banking.accountservice.dto.UpdateAccountRequest;
 import com.banking.accountservice.service.AccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,29 +31,35 @@ public class AccountController {
     private final AccountService accountService;
 
     @PostMapping
-    public ResponseEntity<AccountResponse> createAccount(@Valid @RequestBody CreateAccountRequest request) {
+    public ResponseEntity<AccountResponse> createAccount(@Valid @RequestBody CreateAccountRequest request, @AuthenticationPrincipal Jwt jwt) {
+
+        request.setCustomerId(getCustomerId(jwt));
 
         AccountResponse response = accountService.createAccount(request);
-        return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{accountId}").buildAndExpand(response.getId()).toUri()).body(response);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{accountId}")
-    public ResponseEntity<AccountResponse> getAccountById(@PathVariable Long accountId) {
-
-        return ResponseEntity.ok(accountService.getAccountById(accountId));
+    public ResponseEntity<AccountResponse> getAccountById(
+            @PathVariable Long accountId, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.getAccountById(accountId, getCustomerId(jwt)));
     }
 
     @GetMapping("/by-number/{accountNumber}")
-    public ResponseEntity<AccountResponse> getByAccountNumber(@PathVariable String accountNumber) {
-
-        return ResponseEntity.ok(accountService.getByAccountNumber(accountNumber));
+    public ResponseEntity<AccountResponse> getByAccountNumber(
+            @PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.getByAccountNumber(accountNumber, getCustomerId(jwt)));
     }
 
     @GetMapping("/me")
-    public ResponseEntity<List<AccountResponse>> getMyAccounts(@RequestParam Long customerId) {
+    public ResponseEntity<List<AccountResponse>> getMyAccounts(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.getMyAccounts(getCustomerId(jwt)));
+    }
 
-        return ResponseEntity.ok(accountService.getMyAccounts(customerId));
+    @GetMapping("/me/customer-id")
+    public ResponseEntity<java.util.Map<String, Long>> getCurrentCustomerId(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(java.util.Map.of("customerId", getCustomerId(jwt)));
     }
 
     @GetMapping("/customer/{customerId}")
@@ -79,14 +88,38 @@ public class AccountController {
 
 
     @GetMapping("/{id}/balance")
-    public ResponseEntity<BalanceResponse> getBalance(@PathVariable Long id) {
+    public ResponseEntity<BalanceResponse> getBalance(
+            @PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.getBalance(id, getCustomerId(jwt)));
+    }
 
-        return ResponseEntity.ok(accountService.getBalance(id));
+    @PostMapping("/operations")
+    public AccountOperationResponse postOperation(@Valid @RequestBody AccountOperationRequest request) {
+        return accountService.postOperation(request);
+    }
+
+    @GetMapping("/operations/{reference}")
+    public AccountOperationResponse getOperation(@PathVariable String reference) {
+        return accountService.getOperation(reference);
     }
 
     @DeleteMapping("/{accountId}")
     public ResponseEntity<Void> deleteAccount(@PathVariable Long accountId) {
         accountService.deleteAccount(accountId);
         return ResponseEntity.noContent().build();
+    }
+
+    private Long getCustomerId(Jwt jwt) {
+        String customerIdClaim = jwt.getClaimAsString("customer_id");
+        try {
+            long customerId = Long.parseLong(customerIdClaim);
+            if (customerId <= 0) {
+                throw new NumberFormatException("customer_id must be positive");
+            }
+            return customerId;
+        } catch (NumberFormatException | NullPointerException ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Access token is missing a valid customer_id claim", ex);
+        }
     }
 }
