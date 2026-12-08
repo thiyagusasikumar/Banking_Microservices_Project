@@ -1,5 +1,6 @@
 package com.example.transaction_service.controller;
 
+import com.example.transaction_service.constants.Status;
 import com.example.transaction_service.constants.Type;
 import com.example.transaction_service.dto.DepositRequest;
 import com.example.transaction_service.dto.TransactionResponse;
@@ -9,9 +10,11 @@ import com.example.transaction_service.entity.TransactionRecord;
 import com.example.transaction_service.mapper.TransactionMapper;
 import com.example.transaction_service.service.TransactionService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import java.net.URI;
 
 @RestController
@@ -32,7 +35,7 @@ public class TransactionController {
     public ResponseEntity<TransactionResponse> deposit(@RequestHeader("Idempotency-Key") String key,
                                                        @Valid @RequestBody DepositRequest request) {
 
-        return created(service.create(Type.DEPOSIT, null, request.accountId(), request.amount(), request.currency(), key));
+        return created(service.create(Type.DEPOSIT, null, String.valueOf(request.accountId()), request.amount(), request.currency(), key));
 
     }
 
@@ -64,5 +67,9 @@ public class TransactionController {
                 .created(URI.create("/transactions/" + record.getReference()))
                 .body(mapper.toResponse(record));
     }
-
+    @GetMapping("/getAll")
+    public ResponseEntity<Page<TransactionResponse>> getAll(@AuthenticationPrincipal Jwt jwt,@RequestParam(required = false) String query,@RequestParam(defaultValue = "0") int page,@RequestParam(defaultValue = "10") int size,
+                                                            @RequestParam(defaultValue = "createdAt") String sortBy,@RequestParam(defaultValue = "desc") String direction,@RequestParam(required = false) Status status, @RequestParam(required = false) Type type) {
+        return  ResponseEntity.ok(service.getAllTransactions(jwt,query,page,size,sortBy,direction, type, status));
+    }
 }

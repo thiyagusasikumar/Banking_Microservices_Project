@@ -1,15 +1,25 @@
 package com.example.transaction_service.service;
 
-   import com.example.transaction_service.client.AccountServiceClient;
+import com.example.transaction_service.specifications.TransactionSpecification;
+import com.example.transaction_service.client.AccountServiceClient;
 import com.example.transaction_service.constants.Status;
 import com.example.transaction_service.constants.Type;
+import com.example.transaction_service.dto.AccountNumberResponse;
 import com.example.transaction_service.dto.AccountOperationRequest;
 import com.example.transaction_service.dto.AccountOperationResponse;
+import com.example.transaction_service.dto.TransactionResponse;
 import com.example.transaction_service.entity.TransactionRecord;
 import com.example.transaction_service.exception.IdempotencyConflictException;
+import com.example.transaction_service.mapper.TransactionMapper;
 import com.example.transaction_service.repository.TransactionRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
@@ -18,22 +28,32 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Currency;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 public class TransactionService {
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "createdAt",
+            "updatedAt",
+            "amount",
+            "transactionReference",
+            "status",
+            "type"
+    );
+
+    private static final Set<String> SORT_DIRECTIONS = Set.of("asc", "desc");
+
 
     private final TransactionRepository transactions;
     private final TransactionTemplate transactionTemplate;
     private final AccountServiceClient accountServiceClient;
+    private final TransactionMapper transactionMapper;
 
-    public TransactionService(TransactionRepository transactions, TransactionTemplate transactionTemplate, AccountServiceClient accountServiceClient) {
+    public TransactionService(TransactionRepository transactions, TransactionTemplate transactionTemplate, AccountServiceClient accountServiceClient, TransactionMapper transactionMapper) {
         this.transactions = transactions;
         this.transactionTemplate = transactionTemplate;
         this.accountServiceClient = accountServiceClient;
+        this.transactionMapper = transactionMapper;
     }
 
     public TransactionRecord create(Type type, String source, String destination, BigDecimal amount, String currency, String key) {
@@ -80,7 +100,7 @@ public class TransactionService {
         AccountOperationRequest operation = new AccountOperationRequest(pending.getReference(), type,
                 parseAccount(finalSource), parseAccount(finalDestination), finalAmount, finalCurrency);
         try {
-             return applyResponse(pending.getReference(), accountServiceClient.post(operation));
+            return applyResponse(pending.getReference(), accountServiceClient.post(operation));
         } catch (RestClientException ex) {
             // The POST may have committed even when its response was lost. Query only; never re-post here.
             return reconcile(pending.getReference());
@@ -203,4 +223,82 @@ public class TransactionService {
     private ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
+
+    public Page<TransactionResponse> getAllTransactions(
+            Jwt jwt,
+            String query,
+            int page,
+            int size,
+            String sortBy,
+            String direction,
+            Type type,
+            Status status) {
+
+        if (jwt == null || jwt.getTokenValue().isBlank()) {
+            throw new IllegalArgumentException("JWT token is missing");
+        }
+
+
+        if (page < 0) {
+            throw new IllegalArgumentException(
+                    "Page index cannot be negative"
+            );
+        }
+
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException(
+                    "Size must be between 1 and 100"
+            );
+        }
+
+        if (sortBy == null ||
+                !ALLOWED_SORT_FIELDS.contains(sortBy)) {
+
+            throw new IllegalArgumentException(
+                    "Invalid sort field"
+            );
+        }
+
+        String normalDirection = direction == null
+                ? "desc"
+                : direction.trim().toLowerCase(Locale.ROOT);
+
+        if (!SORT_DIRECTIONS.contains(normalDirection)) {
+            throw new IllegalArgumentException(
+                    "Sort direction must be either asc or desc"
+            );
+        }
+
+        Sort sort = normalDirection.equals("asc")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        List<AccountNumberResponse> accountNumberResponses=accountServiceClient.getMyAccountNumbers(jwt);
+
+        List<Long> accountIds = accountNumberResponses.stream().map(AccountNumberResponse::id).toList();
+        if(accountIds.isEmpty()){
+            return Page.empty(pageable);
+        }
+        Specification<TransactionRecord> specification = TransactionSpecification.filterTransactions(accountIds,query,type,status);
+
+        return transactions.findAll(specification,pageable)
+                .map(transactionMapper::toResponse);
+    }
+
+//    public Long requireCustomerId(Jwt jwt) {
+//        String value = jwt == null ? null : jwt.getClaimAsString("customer_id");
+//
+//        if (value == null || value.isBlank()) {
+//            throw new ForbiddenOperationException("JWT is missing customer_id.");
+//        }
+//
+//        try {
+//            return Long.valueOf(value);
+//        } catch (NumberFormatException e) {
+//            throw new ForbiddenOperationException("JWT customer_id must be numeric.", e);
+//        }
+//    }
+
 }

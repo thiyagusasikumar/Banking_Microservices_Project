@@ -3,6 +3,7 @@ package com.banking.accountservice.repository;
 
 import com.banking.accountservice.constant.AccountStatus;
 import com.banking.accountservice.constant.AccountType;
+import com.banking.accountservice.dto.AccountNumberResponse;
 import com.banking.accountservice.entity.Account;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -45,4 +46,16 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.accountNumber = :accountNumber")
     Optional<Account> findByAccountNumberForUpdate(@Param("accountNumber") String accountNumber);
+
+    @Query("""
+    SELECT new com.banking.accountservice.dto.AccountNumberResponse(
+        a.id,
+        a.accountNumber
+    )
+    FROM Account a
+    WHERE a.customerId = :customerId
+""")
+    List<AccountNumberResponse> findAccountNumbers(
+            @Param("customerId") Long customerId
+    );
 }
