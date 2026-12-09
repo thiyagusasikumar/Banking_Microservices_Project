@@ -2,10 +2,7 @@ package com.example.transaction_service.controller;
 
 import com.example.transaction_service.constants.Status;
 import com.example.transaction_service.constants.Type;
-import com.example.transaction_service.dto.DepositRequest;
-import com.example.transaction_service.dto.TransactionResponse;
-import com.example.transaction_service.dto.TransferRequest;
-import com.example.transaction_service.dto.WithdrawalRequest;
+import com.example.transaction_service.dto.*;
 import com.example.transaction_service.entity.TransactionRecord;
 import com.example.transaction_service.mapper.TransactionMapper;
 import com.example.transaction_service.service.TransactionService;
@@ -15,7 +12,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/transactions")
@@ -40,7 +39,7 @@ public class TransactionController {
     }
 
     @PostMapping("/withdrawal")
-     public ResponseEntity<TransactionResponse> withdrawal(@RequestHeader("Idempotency-Key") String key,
+    public ResponseEntity<TransactionResponse> withdrawal(@RequestHeader("Idempotency-Key") String key,
                                                           @Valid @RequestBody WithdrawalRequest request) {
         return created(service.create(Type.WITHDRAWAL, request.accountId(), null, request.amount(), request.currency(), key));
     }
@@ -67,9 +66,30 @@ public class TransactionController {
                 .created(URI.create("/transactions/" + record.getReference()))
                 .body(mapper.toResponse(record));
     }
+
     @GetMapping("/getAll")
-    public ResponseEntity<Page<TransactionResponse>> getAll(@AuthenticationPrincipal Jwt jwt,@RequestParam(required = false) String query,@RequestParam(defaultValue = "0") int page,@RequestParam(defaultValue = "10") int size,
-                                                            @RequestParam(defaultValue = "createdAt") String sortBy,@RequestParam(defaultValue = "desc") String direction,@RequestParam(required = false) Status status, @RequestParam(required = false) Type type) {
-        return  ResponseEntity.ok(service.getAllTransactions(jwt,query,page,size,sortBy,direction, type, status));
+    public ResponseEntity<Page<TransactionResponse>> getAll(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String query, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
+                                                            @RequestParam(defaultValue = "createdAt") String sortBy, @RequestParam(defaultValue = "desc") String direction, @RequestParam(required = false) Status status, @RequestParam(required = false) Type type) {
+        return ResponseEntity.ok(service.getAllTransactions(jwt, query, page, size, sortBy, direction, type, status));
+    }
+
+    @GetMapping("/recent/{accountId}")
+    public ResponseEntity<List<TransactionResponse>> recentTransactionsWithId(@AuthenticationPrincipal Jwt jwt, @PathVariable Long accountId, @RequestParam(defaultValue = "5") int limit) {
+        return ResponseEntity.ok(service.getRecentAccountTransactions(jwt, accountId, limit));
+    }
+
+    @GetMapping("/recent/getAll")
+    public ResponseEntity<List<TransactionResponse>> recentTransactionWithoutId(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "5") int limit) {
+        return ResponseEntity.ok(service.getRecentTransactionWithoutId(jwt, limit));
+    }
+
+    @GetMapping("/current-month-summary")
+    public ResponseEntity<SummaryResponse> currentMonthSummary(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(service.getSummary(jwt));
+    }
+
+    @GetMapping("/analytics/monthly")
+    public ResponseEntity<List<MonthlyTransactionResponse>> monthlySummary(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(service.getMonthlyAnalytics(jwt));
     }
 }

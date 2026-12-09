@@ -1,17 +1,15 @@
 package com.example.transaction_service.service;
 
+import com.example.transaction_service.dto.*;
 import com.example.transaction_service.specifications.TransactionSpecification;
 import com.example.transaction_service.client.AccountServiceClient;
 import com.example.transaction_service.constants.Status;
 import com.example.transaction_service.constants.Type;
-import com.example.transaction_service.dto.AccountNumberResponse;
-import com.example.transaction_service.dto.AccountOperationRequest;
-import com.example.transaction_service.dto.AccountOperationResponse;
-import com.example.transaction_service.dto.TransactionResponse;
 import com.example.transaction_service.entity.TransactionRecord;
 import com.example.transaction_service.exception.IdempotencyConflictException;
 import com.example.transaction_service.mapper.TransactionMapper;
 import com.example.transaction_service.repository.TransactionRepository;
+import jakarta.persistence.criteria.CriteriaBuilder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -19,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,7 +26,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.*;
 import java.util.*;
 
 @Service
@@ -275,30 +274,116 @@ public class TransactionService {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        List<AccountNumberResponse> accountNumberResponses=accountServiceClient.getMyAccountNumbers(jwt);
+        List<AccountNumberResponse> accountNumberResponses = accountServiceClient.getMyAccountNumbers(jwt);
 
         List<Long> accountIds = accountNumberResponses.stream().map(AccountNumberResponse::id).toList();
-        if(accountIds.isEmpty()){
+        if (accountIds.isEmpty()) {
             return Page.empty(pageable);
         }
-        Specification<TransactionRecord> specification = TransactionSpecification.filterTransactions(accountIds,query,type,status);
+        Specification<TransactionRecord> specification = TransactionSpecification.filterTransactions(accountIds, query, type, status);
 
-        return transactions.findAll(specification,pageable)
+        return transactions.findAll(specification, pageable)
                 .map(transactionMapper::toResponse);
     }
 
-//    public Long requireCustomerId(Jwt jwt) {
-//        String value = jwt == null ? null : jwt.getClaimAsString("customer_id");
-//
-//        if (value == null || value.isBlank()) {
-//            throw new ForbiddenOperationException("JWT is missing customer_id.");
-//        }
-//
-//        try {
-//            return Long.valueOf(value);
-//        } catch (NumberFormatException e) {
-//            throw new ForbiddenOperationException("JWT customer_id must be numeric.", e);
-//        }
-//    }
+    public List<TransactionResponse> getRecentAccountTransactions(
+            Jwt jwt,
+            Long accountId,
+            int limit) {
 
+        if (limit < 1 || limit > 20) {
+            throw new IllegalArgumentException("Invalid limit");
+        }
+
+
+
+        List<Long> accountIds = getAccountIds(jwt);
+
+        if (!accountIds.contains(accountId)) {
+            throw new AccessDeniedException(
+                    "You are not authorized to access this account"
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                0,
+                limit,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
+
+        return transactions
+                .findRecentTransactionsByAccountId(accountId, pageable)
+                .stream()
+                .map(transactionMapper::toResponse)
+                .toList();
+    }
+
+    public List<TransactionResponse> getRecentTransactionWithoutId(
+            Jwt jwt, int limit) {
+
+        if (limit <= 0 || limit > 50) {
+            throw new IllegalArgumentException(
+                    "Limit must be between 1 and 50"
+            );
+        }
+
+        List<Long> accountIds = getAccountIds(jwt);
+
+        if (accountIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Pageable pageable = PageRequest.of(
+                0,
+                limit,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
+
+        return transactions
+                .findRecentTransactionsByAccountIds(accountIds, pageable)
+                .stream()
+                .map(transactionMapper::toResponse)
+                .toList();
+    }
+
+    public SummaryResponse getSummary(Jwt jwt) {
+       List<Long> accountIds = getAccountIds(jwt);
+
+        YearMonth currentMonth = YearMonth.now();
+
+        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
+
+        Instant startDate = currentMonth
+                .atDay(1)
+                .atStartOfDay(zoneId)
+                .toInstant();
+
+        Instant endDate = currentMonth
+                .plusMonths(1)
+                .atDay(1)
+                .atStartOfDay(zoneId)
+                .toInstant();
+
+
+        return transactions.getSummaryByAccountId(accountIds,startDate,endDate);
+
+    }
+    public List<MonthlyTransactionResponse> getMonthlyAnalytics(Jwt jwt) {
+        List<Long> accountIds = getAccountIds(jwt);
+
+        YearMonth currentMonth = YearMonth.now();
+
+        YearMonth startMonth = currentMonth.minusMonths(5);
+
+        Instant startDate = startMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant endDate = currentMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC)
+                .toInstant();
+
+        return transactions.getMonthlyAnalytics(accountIds,startDate,endDate);
+    }
+
+    public List<Long> getAccountIds(Jwt jwt) {
+        List<AccountNumberResponse> accountNumberResponses = accountServiceClient.getMyAccountNumbers(jwt);
+        return accountNumberResponses.stream().map(AccountNumberResponse::id).toList();
+    }
 }
