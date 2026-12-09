@@ -85,6 +85,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  reconciliation-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reconciliation_db
+      POSTGRES_USER: reconciliation_user
+      POSTGRES_PASSWORD: ${RECONCILIATION_DB_PASSWORD:?Set RECONCILIATION_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - reconciliation-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U reconciliation_user -d reconciliation_db" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   keycloak:
     # Preserve the exact Keycloak 26.8.1 image used by the existing local realm.
     image: quay.io/keycloak/keycloak@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
@@ -228,11 +245,11 @@ services:
         SERVICE: transaction-service
     image: banking/transaction-service:local
     environment:
-      <<: *app-environment
+      <<: [*app-environment, *jwt-environment]
       SERVER_PORT: 8083
       SPRING_DATASOURCE_URL: jdbc:postgresql://transaction-db:5432/transaction_db
-      SPRING_DATASOURCE_USERNAME: ${BANKING_DB_USERNAME:-banking_local}
-      SPRING_DATASOURCE_PASSWORD: ${BANKING_DB_PASSWORD:?Set BANKING_DB_PASSWORD in .env}
+      SPRING_DATASOURCE_USERNAME: ${TRANSACTION_DB_USERNAME:-transaction_user}
+      SPRING_DATASOURCE_PASSWORD: ${TRANSACTION_DB_PASSWORD:?Set BANKING_DB_PASSWORD in .env}
       ACCOUNT_SERVICE_BASE_URL: http://account-service:8082
     ports:
       - "127.0.0.1:8083:8083"
@@ -240,6 +257,8 @@ services:
       eureka-server:
         condition: service_healthy
       transaction-db:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -328,6 +347,9 @@ services:
     environment:
       <<: *app-environment
       SERVER_PORT: 8087
+      SPRING_DATASOURCE_URL: jdbc:postgresql://reconciliation-db:5432/reconciliation_db
+      SPRING_DATASOURCE_USERNAME: ${RECONCILIATION_DB_USERNAME:-reconciliation_user}
+      SPRING_DATASOURCE_PASSWORD: ${RECONCILIATION_DB_PASSWORD:?Set RECONCILIATION_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:8087:8087"
     depends_on:
@@ -358,6 +380,7 @@ services:
 volumes:
   transaction-db-data:
   notification-db-data:
+  reconciliation-db-data:
   auth-db-data:
   account-db-data:
   keycloak-data:

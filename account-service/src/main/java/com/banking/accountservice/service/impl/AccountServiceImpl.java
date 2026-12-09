@@ -26,10 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @Transactional(readOnly = true)
@@ -251,6 +248,16 @@ public class AccountServiceImpl implements AccountService {
         return response(posting);
     }
 
+    @Override
+    public List<AccountNumberResponse> getAccountNumbers(Long customerId) {
+        if (customerId == null || customerId <= 0) {
+
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID must be positive");
+        }
+
+        return accountRepository.findAccountNumbers(customerId);
+    }
+
     private AccountOperationResponse postOnce(AccountOperationRequest request) {
         AccountPosting posting = new AccountPosting();
         posting.setTransactionReference(request.transactionReference());
@@ -327,10 +334,10 @@ public class AccountServiceImpl implements AccountService {
         }
     }
 
-    private Account lockedAccount(Long accountNumber) {
-        return accountNumber == null
+    private Account lockedAccount(Long accountId) {
+        return accountId == null
                 ? null
-                : accountRepository.findByAccountNumberForUpdate(String.valueOf(accountNumber)).orElse(null);
+                : accountRepository.findByIdForUpdate(accountId).orElse(null);
     }
 
     private boolean activeAndMatchingCurrency(Account account, AccountPosting posting) {

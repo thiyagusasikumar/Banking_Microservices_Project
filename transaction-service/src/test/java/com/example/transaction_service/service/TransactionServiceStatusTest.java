@@ -6,6 +6,7 @@ import com.example.transaction_service.constants.Type;
 import com.example.transaction_service.dto.AccountOperationResponse;
 import com.example.transaction_service.dto.AccountOperationRequest;
 import com.example.transaction_service.entity.TransactionRecord;
+import com.example.transaction_service.mapper.TransactionMapper;
 import com.example.transaction_service.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,9 +40,11 @@ class TransactionServiceStatusTest {
 
     private TransactionService transactionService;
 
+    private TransactionMapper transactionMapper;
+
     @BeforeEach
     void setUp() {
-        transactionService = new TransactionService(transactions, transactionTemplate, accountServiceClient);
+        transactionService = new TransactionService(transactions, transactionTemplate, accountServiceClient,transactionMapper);
     }
 
     @Test

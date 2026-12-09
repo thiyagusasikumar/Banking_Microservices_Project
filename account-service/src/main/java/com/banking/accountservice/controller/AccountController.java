@@ -3,12 +3,7 @@ package com.banking.accountservice.controller;
 
 import com.banking.accountservice.constant.AccountStatus;
 import com.banking.accountservice.constant.AccountType;
-import com.banking.accountservice.dto.AccountOperationRequest;
-import com.banking.accountservice.dto.AccountOperationResponse;
-import com.banking.accountservice.dto.AccountResponse;
-import com.banking.accountservice.dto.BalanceResponse;
-import com.banking.accountservice.dto.CreateAccountRequest;
-import com.banking.accountservice.dto.UpdateAccountRequest;
+import com.banking.accountservice.dto.*;
 import com.banking.accountservice.service.AccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -107,6 +102,13 @@ public class AccountController {
     public ResponseEntity<Void> deleteAccount(@PathVariable Long accountId) {
         accountService.deleteAccount(accountId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/getAccountNumbers")
+    public ResponseEntity<List<AccountNumberResponse>> getAccountNumbers(@AuthenticationPrincipal Jwt jwt) {
+        Long customerId=getCustomerId(jwt);
+
+        return ResponseEntity.ok(accountService.getAccountNumbers(customerId));
     }
 
     private Long getCustomerId(Jwt jwt) {

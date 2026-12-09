@@ -32,4 +32,6 @@ public interface AccountService {
     AccountOperationResponse postOperation(AccountOperationRequest request);
 
     AccountOperationResponse getOperation(String reference);
+
+    List<AccountNumberResponse> getAccountNumbers(Long customerId);
 }

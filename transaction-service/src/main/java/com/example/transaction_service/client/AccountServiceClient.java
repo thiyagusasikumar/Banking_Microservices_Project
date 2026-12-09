@@ -1,14 +1,21 @@
 package com.example.transaction_service.client;
 
+import com.example.transaction_service.dto.AccountNumberResponse;
 import com.example.transaction_service.dto.AccountOperationRequest;
 import com.example.transaction_service.dto.AccountOperationResponse;
+import jakarta.ws.rs.core.HttpHeaders;
+import org.antlr.v4.runtime.Token;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
 
 @Component
 public class AccountServiceClient {
@@ -42,5 +49,13 @@ public class AccountServiceClient {
                 .uri("/api/v1/accounts/operations/{reference}", reference)
                 .retrieve()
                 .body(AccountOperationResponse.class);
+    }
+    public List<AccountNumberResponse> getMyAccountNumbers(Jwt jwt) {
+
+        return restClient.get()
+                .uri("/api/v1/accounts/getAccountNumbers")
+                .header(HttpHeaders.AUTHORIZATION,"Bearer " + jwt.getTokenValue())
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<AccountNumberResponse>>() {});
     }
 }
