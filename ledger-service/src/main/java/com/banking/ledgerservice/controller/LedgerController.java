@@ -1,8 +1,6 @@
 package com.banking.ledgerservice.controller;
 
-import com.banking.ledgerservice.dto.LedgerEntryResponse;
-import com.banking.ledgerservice.dto.LedgerPostingRequest;
-import com.banking.ledgerservice.dto.LedgerPostingResponse;
+import com.banking.ledgerservice.dto.*;
 import com.banking.ledgerservice.service.LedgerService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -17,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/ledger")
@@ -38,6 +38,25 @@ public class LedgerController {
     @GetMapping("/entries/{entryId}")
     public LedgerEntryResponse getEntryById(@PathVariable @NotNull @Positive Long entryId) {
         return ledgerService.getEntryById(entryId);
+    }
+
+    @GetMapping("/accounts/{accountId}/balance-history")
+    public List<DailyBalanceSnapshotResponse> getDailyBalanceHistory(
+            @PathVariable Long accountId) {
+        LocalDate endDate = LocalDate.now();
+        LocalDate startDate = endDate.withDayOfMonth(1);
+        return ledgerService.getDailyBalanceHistory(accountId, startDate, endDate);
+    }
+
+    @PostMapping("/create/daily-snapshot")
+    public ResponseEntity<String> createDailyBalanceSnapshot(
+            @RequestBody CreateSnapShotRequest request) {
+
+        ledgerService.createDailySnapshots(request.date());
+
+        return ResponseEntity.ok(
+                "Daily balance snapshot created for " + request.date()
+        );
     }
 
 }

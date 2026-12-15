@@ -5,7 +5,6 @@ import com.example.transaction_service.constants.Type;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
-import lombok.Setter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -35,6 +34,9 @@ public class TransactionRecord {
 
     @Column(name = "destination_account")
     private String destinationAccount;
+
+    @Column(name = "customer_id")
+    private Long customerId;
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
