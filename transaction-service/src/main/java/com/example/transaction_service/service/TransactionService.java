@@ -3,13 +3,16 @@ package com.example.transaction_service.service;
 import com.example.transaction_service.dto.*;
 import com.example.transaction_service.specifications.TransactionSpecification;
 import com.example.transaction_service.client.AccountServiceClient;
+import com.example.transaction_service.constants.OutboxStatus;
 import com.example.transaction_service.constants.Status;
 import com.example.transaction_service.constants.Type;
+import com.example.transaction_service.entity.TransactionOutbox;
 import com.example.transaction_service.entity.TransactionRecord;
 import com.example.transaction_service.exception.IdempotencyConflictException;
 import com.example.transaction_service.mapper.TransactionMapper;
+import com.example.transaction_service.repository.OutboxRepository;
 import com.example.transaction_service.repository.TransactionRepository;
-import jakarta.persistence.criteria.CriteriaBuilder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -24,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.*;
@@ -47,17 +52,34 @@ public class TransactionService {
     private final TransactionTemplate transactionTemplate;
     private final AccountServiceClient accountServiceClient;
     private final TransactionMapper transactionMapper;
+    private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
+    private final String ledgerTopic;
+    private final String notificationTopic;
 
-    public TransactionService(TransactionRepository transactions, TransactionTemplate transactionTemplate, AccountServiceClient accountServiceClient, TransactionMapper transactionMapper) {
+    public TransactionService(
+            TransactionRepository transactions,
+            TransactionTemplate transactionTemplate,
+            AccountServiceClient accountServiceClient,
+            TransactionMapper transactionMapper,
+            OutboxRepository outboxRepository,
+            ObjectMapper objectMapper,
+            @Value("${app.kafka.topics.ledger-events:ledger-events}") String ledgerTopic,
+            @Value("${app.kafka.topics.notification-events:transaction-events}") String notificationTopic) {
         this.transactions = transactions;
         this.transactionTemplate = transactionTemplate;
         this.accountServiceClient = accountServiceClient;
         this.transactionMapper = transactionMapper;
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
+        this.ledgerTopic = ledgerTopic;
+        this.notificationTopic = notificationTopic;
     }
 
-    public TransactionRecord create(Type type, String source, String destination, BigDecimal amount, String currency, String key) {
+    public TransactionRecord create(Type type, String source, String destination, BigDecimal amount,
+                                    String currency, String key, Long customerId) {
 
-        validate(type, source, destination, amount, currency, key);
+        validate(type, source, destination, amount, currency, key, customerId);
 
         String finalSource = source == null ? null : source.trim();
 
@@ -70,7 +92,8 @@ public class TransactionService {
         TransactionRecord existing = transactions.findByIdempotencyKey(key).orElse(null);
 
         if (existing != null) {
-            return sameRequest(existing, type, finalSource, finalDestination, finalAmount, finalCurrency);
+            return sameRequest(existing, type, finalSource, finalDestination, finalAmount,
+                    finalCurrency, customerId);
         }
 
         TransactionRecord pending = new TransactionRecord();
@@ -79,6 +102,7 @@ public class TransactionService {
         pending.setType(type);
         pending.setSourceAccount(finalSource);
         pending.setDestinationAccount(finalDestination);
+        pending.setCustomerId(customerId);
         pending.setAmount(finalAmount);
         pending.setCurrency(finalCurrency);
         pending.setStatus(Status.INITIATED);
@@ -91,7 +115,8 @@ public class TransactionService {
             transactionTemplate.execute(status -> transactions.saveAndFlush(pending));
         } catch (DataIntegrityViolationException ex) {
             TransactionRecord duplicate = transactions.findByIdempotencyKey(key).orElseThrow(() -> ex);
-            return sameRequest(duplicate, type, finalSource, finalDestination, finalAmount, finalCurrency);
+            return sameRequest(duplicate, type, finalSource, finalDestination, finalAmount,
+                    finalCurrency, customerId);
         }
 
         // Each local commit is short. No transaction is held while waiting for HTTP.
@@ -145,9 +170,59 @@ public class TransactionService {
                 record.setStatus(newStatus);
                 record.setFailureReason(reason);
                 record.setUpdatedAt(Instant.now());
+                if (newStatus == Status.COMPLETED) {
+                    enqueueCompletedEvents(record);
+                }
             }
             return record;
         });
+    }
+
+    private void enqueueCompletedEvents(TransactionRecord record) {
+        saveOutboxEvent(record, ledgerTopic);
+        saveOutboxEvent(record, notificationTopic);
+    }
+
+    private void saveOutboxEvent(
+            TransactionRecord record,
+            String topic) {
+        try {
+            String eventId = UUID.randomUUID().toString();
+            TransactionCompletedEvent payload = new TransactionCompletedEvent(
+                    eventId,
+                    record.getId(),
+                    notificationEventType(record.getType()),
+                    parseAccount(record.getSourceAccount()),
+                    parseAccount(record.getDestinationAccount()),
+                    record.getCustomerId(),
+                    null,
+                    record.getType().name(),
+                    Status.COMPLETED.name(),
+                    record.getAmount(),
+                    record.getCurrency(),
+                    record.getUpdatedAt()
+            );
+            TransactionOutbox event = new TransactionOutbox();
+            event.setEventId(eventId);
+            event.setTransactionId(record.getId());
+            event.setEventType(payload.eventType());
+            event.setTopic(topic);
+            event.setPayload(objectMapper.writeValueAsString(payload));
+            event.setStatus(OutboxStatus.PENDING);
+            event.setRetryCount(0);
+            event.setNextRetryAt(Instant.now());
+            outboxRepository.save(event);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Could not serialize transaction completion event", exception);
+        }
+    }
+
+    private String notificationEventType(Type type) {
+        return switch (type) {
+            case DEPOSIT -> "DEPOSIT";
+            case WITHDRAWAL -> "WITHDRAWAL";
+            case TRANSFER -> "TRANSACTION_COMPLETED";
+        };
     }
 
     private boolean terminal(Status status) {
@@ -155,12 +230,14 @@ public class TransactionService {
     }
 
     private TransactionRecord sameRequest(TransactionRecord existing, Type type, String source,
-                                          String destination, BigDecimal amount, String currency) {
+                                          String destination, BigDecimal amount, String currency,
+                                          Long customerId) {
         boolean matches = existing.getType() == type
                 && existing.getAmount().compareTo(amount) == 0
                 && Objects.equals(existing.getSourceAccount(), source)
                 && Objects.equals(existing.getDestinationAccount(), destination)
-                && Objects.equals(existing.getCurrency(), currency);
+                && Objects.equals(existing.getCurrency(), currency)
+                && Objects.equals(existing.getCustomerId(), customerId);
         if (!matches) {
             throw new IdempotencyConflictException("Idempotency-Key was already used with a different request");
         }
@@ -168,9 +245,12 @@ public class TransactionService {
     }
 
     private void validate(Type type, String source, String destination,
-                          BigDecimal amount, String currency, String key) {
+                          BigDecimal amount, String currency, String key, Long customerId) {
         if (key == null || key.isBlank() || key.length() > 128) {
             throw badRequest("Idempotency-Key must have 1 to 128 characters");
+        }
+        if (customerId == null || customerId <= 0) {
+            throw badRequest("Customer ID must be positive");
         }
         if (amount == null || amount.signum() <= 0 || amount.scale() > 2
                 || amount.precision() - amount.scale() > 17) {

@@ -1,6 +1,7 @@
 package com.banking.ledgerservice.entity;
 
 import com.banking.ledgerservice.constant.EntryType;
+import com.banking.ledgerservice.constant.LedgerEntryCategory;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,9 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -28,7 +27,9 @@ import java.util.UUID;
 })
 @Getter
 @Setter
+@AllArgsConstructor
 @NoArgsConstructor
+@Builder
 public class LedgerEntry {
 
     @Id
@@ -50,6 +51,9 @@ public class LedgerEntry {
 
     @Column(nullable = false, length = 3, updatable = false)
     private String currency;
+
+    @Enumerated(EnumType.STRING)
+    private LedgerEntryCategory entryCategory;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

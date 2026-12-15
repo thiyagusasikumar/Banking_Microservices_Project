@@ -12,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.List;
@@ -32,22 +34,27 @@ public class TransactionController {
 
     @PostMapping("/deposit")
     public ResponseEntity<TransactionResponse> deposit(@RequestHeader("Idempotency-Key") String key,
-                                                       @Valid @RequestBody DepositRequest request) {
+                                                       @Valid @RequestBody DepositRequest request,
+                                                       @AuthenticationPrincipal Jwt jwt) {
 
-        return created(service.create(Type.DEPOSIT, null, String.valueOf(request.accountId()), request.amount(), request.currency(), key));
-
+        return created(service.create(Type.DEPOSIT, null, String.valueOf(request.accountId()),
+                request.amount(), request.currency(), key, customerId(jwt)));
     }
 
     @PostMapping("/withdrawal")
     public ResponseEntity<TransactionResponse> withdrawal(@RequestHeader("Idempotency-Key") String key,
-                                                          @Valid @RequestBody WithdrawalRequest request) {
-        return created(service.create(Type.WITHDRAWAL, request.accountId(), null, request.amount(), request.currency(), key));
+                                                          @Valid @RequestBody WithdrawalRequest request,
+                                                          @AuthenticationPrincipal Jwt jwt) {
+        return created(service.create(Type.WITHDRAWAL, request.accountId(), null,
+                request.amount(), request.currency(), key, customerId(jwt)));
     }
 
     @PostMapping("/transfer")
     public ResponseEntity<TransactionResponse> transfer(@RequestHeader("Idempotency-Key") String key,
-                                                        @Valid @RequestBody TransferRequest request) {
-        return created(service.create(Type.TRANSFER, request.sourceAccount(), request.destinationAccount(), request.amount(), request.currency(), key));
+                                                        @Valid @RequestBody TransferRequest request,
+                                                        @AuthenticationPrincipal Jwt jwt) {
+        return created(service.create(Type.TRANSFER, request.sourceAccount(), request.destinationAccount(),
+                request.amount(), request.currency(), key, customerId(jwt)));
     }
 
     @GetMapping("/{reference}")
@@ -65,6 +72,19 @@ public class TransactionController {
         return ResponseEntity
                 .created(URI.create("/transactions/" + record.getReference()))
                 .body(mapper.toResponse(record));
+    }
+
+    private Long customerId(Jwt jwt) {
+        try {
+            long customerId = Long.parseLong(jwt.getClaimAsString("customer_id"));
+            if (customerId > 0) {
+                return customerId;
+            }
+        } catch (NumberFormatException | NullPointerException ignored) {
+            // Report malformed or missing identity claims consistently as unauthorized.
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Access token is missing a valid customer_id claim");
     }
 
     @GetMapping("/getAll")
