@@ -38,7 +38,7 @@ public class TransactionSpecification {
 
                 predicates.add(
                         cb.like(
-                                cb.lower(root.get("transactionReference")),
+                                cb.lower(root.get("reference")),
                                 "%" + query.trim().toLowerCase(Locale.ROOT) + "%"
                         )
                 );
