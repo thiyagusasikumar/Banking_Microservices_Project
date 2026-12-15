@@ -461,6 +461,27 @@ public class TransactionService {
 
         return transactions.getMonthlyAnalytics(accountIds,startDate,endDate);
     }
+    public TransactionOverviewResponse getTransactionOverview(Jwt jwt) {
+        List<Long> accountIds = getAccountIds(jwt);
+        YearMonth currentMonth = YearMonth.now();
+        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
+
+        Instant startDate = currentMonth
+                .atDay(1)
+                .atStartOfDay(zoneId)
+                .toInstant();
+
+        Instant endDate = currentMonth
+                .plusMonths(1)
+                .atDay(1)
+                .atStartOfDay(zoneId)
+                .toInstant();
+
+        return transactions.getTransactionOverview(accountIds, Type.DEPOSIT, Type.WITHDRAWAL,
+                Type.TRANSFER, Status.COMPLETED, startDate, endDate);
+
+
+    }
 
     public List<Long> getAccountIds(Jwt jwt) {
         List<AccountNumberResponse> accountNumberResponses = accountServiceClient.getMyAccountNumbers(jwt);

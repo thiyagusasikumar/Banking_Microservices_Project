@@ -1,8 +1,11 @@
 package com.example.transaction_service.repository;
 
 
+import com.example.transaction_service.constants.Status;
+import com.example.transaction_service.constants.Type;
 import com.example.transaction_service.dto.MonthlyTransactionResponse;
 import com.example.transaction_service.dto.SummaryResponse;
+import com.example.transaction_service.dto.TransactionOverviewResponse;
 import com.example.transaction_service.entity.TransactionRecord;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
@@ -13,8 +16,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -106,5 +107,42 @@ public interface TransactionRepository extends JpaRepository<TransactionRecord, 
                 ORDER BY FUNCTION('TO_CHAR', t.createdAt, 'YYYY-MM')
             """)
     List<MonthlyTransactionResponse> getMonthlyAnalytics(List<Long> accountIds, Instant startDate, Instant endDate);
+
+
+
+    @Query("""
+        SELECT new com.example.transaction_service.dto.TransactionOverviewResponse(
+            COALESCE(SUM(
+                CASE WHEN t.type = :depositType
+                     THEN t.amount ELSE 0 END
+            ), 0),
+
+            COALESCE(SUM(
+                CASE WHEN t.type = :withdrawalType
+                     THEN t.amount ELSE 0 END
+            ), 0),
+
+            COALESCE(SUM(
+                CASE WHEN t.type = :transferType
+                     THEN t.amount ELSE 0 END
+            ), 0)
+        )
+        FROM TransactionRecord t
+        WHERE
+            (t.sourceAccount IN :accountNumbers
+             OR t.destinationAccount IN :accountNumbers)
+            AND t.status = :completedStatus
+            AND t.createdAt >= :startDate
+            AND t.createdAt < :endDate
+        """)
+    TransactionOverviewResponse getTransactionOverview(
+            @Param("accountNumbers") List<Long> accountId,
+            @Param("depositType") Type depositType,
+            @Param("withdrawalType") Type withdrawalType,
+            @Param("transferType") Type transferType,
+            @Param("completedStatus") Status completedStatus,
+            @Param("startDate") Instant startDate,
+            @Param("endDate") Instant endDate
+    );
 
 }

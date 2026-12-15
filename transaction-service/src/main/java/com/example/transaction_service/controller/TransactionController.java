@@ -112,4 +112,8 @@ public class TransactionController {
     public ResponseEntity<List<MonthlyTransactionResponse>> monthlySummary(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(service.getMonthlyAnalytics(jwt));
     }
+    @GetMapping("/overview")
+    public ResponseEntity<TransactionOverviewResponse> overview(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(service.getTransactionOverview(jwt));
+    }
 }
