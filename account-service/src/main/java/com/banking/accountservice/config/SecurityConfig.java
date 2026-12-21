@@ -26,8 +26,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info","/api/v1/accounts/operations").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/accounts").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/accounts","/api/v1/branches/create-branch").authenticated()
                         .requestMatchers(HttpMethod.GET,
+                                "/api/v1/accounts/transfer-target/*",
                                 "/api/v1/accounts/me",
                                 "/api/v1/accounts/me/customer-id",
                                 "/api/v1/accounts/by-number/*",

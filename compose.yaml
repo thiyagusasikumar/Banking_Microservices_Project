@@ -119,6 +119,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  beneficiary-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: beneficiary_db
+      POSTGRES_USER: beneficiary_user
+      POSTGRES_PASSWORD: ${BENEFICIARY_DB_PASSWORD:?Set BENEFICIARY_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5439:5432"
+    volumes:
+      - beneficiary-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U beneficiary_user -d beneficiary_db" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   keycloak:
     # Preserve the exact Keycloak 26.8.1 image used by the existing local realm.
     image: quay.io/keycloak/keycloak@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
@@ -238,11 +254,16 @@ services:
     environment:
       <<: [*app-environment, *jwt-environment]
       SERVER_PORT: 8082
+      JAVA_TOOL_OPTIONS: >-
+        -XX:MaxRAMPercentage=50.0
+        -XX:+ExitOnOutOfMemoryError
+        -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       SPRING_DATASOURCE_URL: jdbc:postgresql://account-db:5432/account_db
       SPRING_DATASOURCE_USERNAME: ${ACCOUNT_DB_USERNAME:-account_user}
       SPRING_DATASOURCE_PASSWORD: ${ACCOUNT_DB_PASSWORD:?Set ACCOUNT_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:8082:8082"
+      - "127.0.0.1:5005:5005"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -374,7 +395,27 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-
+  beneficiary-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: beneficiary-service
+    image: banking/beneficiary-service:local
+    environment:
+      <<: *app-environment
+      SERVER_PORT: 8088
+      SPRING_DATASOURCE_URL: jdbc:postgresql://beneficiary-db:5432/beneficiary_db
+      SPRING_DATASOURCE_USERNAME: ${BENEFICIARY_DB_USERNAME:-beneficiary_user}
+      SPRING_DATASOURCE_PASSWORD: ${BENEFICIARY_DB_PASSWORD:?Set BENEFICIARY_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8088:8088"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      beneficiary-db:
+        condition: service_healthy
   api-gateway:
     <<: *app
     build:
@@ -403,6 +444,7 @@ volumes:
   ledger-db-data:
   auth-db-data:
   account-db-data:
+  beneficiary-db-data:
   keycloak-data:
   kafka-data:
   mailpit-data:

@@ -48,55 +48,8 @@ public class DailyBalanceSnapshot {
     @Column(name = "closing_balance", nullable = false, precision = 19, scale = 2)
     private BigDecimal closingBalance;
 
-//    protected DailyBalanceSnapshot() {
-//    }
-//
     public DailyBalanceSnapshot(Long accountId, LocalDate snapshotDate) {
         this.accountId = accountId;
         this.snapshotDate = snapshotDate;
     }
-
-//    public Long getId() {
-//        return id;
-//    }
-//
-//    public Long getAccountId() {
-//        return accountId;
-//    }
-//
-//    public LocalDate getSnapshotDate() {
-//        return snapshotDate;
-//    }
-//
-//    public BigDecimal getOpeningBalance() {
-//        return openingBalance;
-//    }
-//
-//    public void setOpeningBalance(BigDecimal openingBalance) {
-//        this.openingBalance = openingBalance;
-//    }
-//
-//    public BigDecimal getTotalCredits() {
-//        return totalCredits;
-//    }
-//
-//    public void setTotalCredits(BigDecimal totalCredits) {
-//        this.totalCredits = totalCredits;
-//    }
-//
-//    public BigDecimal getTotalDebits() {
-//        return totalDebits;
-//    }
-//
-//    public void setTotalDebits(BigDecimal totalDebits) {
-//        this.totalDebits = totalDebits;
-//    }
-//
-//    public BigDecimal getClosingBalance() {
-//        return closingBalance;
-//    }
-//
-//    public void setClosingBalance(BigDecimal closingBalance) {
-//        this.closingBalance = closingBalance;
-//    }
 }

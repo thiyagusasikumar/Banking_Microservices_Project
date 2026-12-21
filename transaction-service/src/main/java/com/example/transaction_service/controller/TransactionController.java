@@ -38,7 +38,7 @@ public class TransactionController {
                                                        @AuthenticationPrincipal Jwt jwt) {
 
         return created(service.create(Type.DEPOSIT, null, String.valueOf(request.accountId()),
-                request.amount(), request.currency(), key, customerId(jwt)));
+                request.amount(), request.currency(), key, customerId(jwt), jwt));
     }
 
     @PostMapping("/withdrawal")
@@ -46,7 +46,7 @@ public class TransactionController {
                                                           @Valid @RequestBody WithdrawalRequest request,
                                                           @AuthenticationPrincipal Jwt jwt) {
         return created(service.create(Type.WITHDRAWAL, request.accountId(), null,
-                request.amount(), request.currency(), key, customerId(jwt)));
+                request.amount(), request.currency(), key, customerId(jwt), jwt));
     }
 
     @PostMapping("/transfer")
@@ -54,7 +54,7 @@ public class TransactionController {
                                                         @Valid @RequestBody TransferRequest request,
                                                         @AuthenticationPrincipal Jwt jwt) {
         return created(service.create(Type.TRANSFER, request.sourceAccount(), request.destinationAccount(),
-                request.amount(), request.currency(), key, customerId(jwt)));
+                request.amount(), request.currency(), key, customerId(jwt), jwt));
     }
 
     @GetMapping("/{reference}")

@@ -77,13 +77,18 @@ public class TransactionService {
     }
 
     public TransactionRecord create(Type type, String source, String destination, BigDecimal amount,
-                                    String currency, String key, Long customerId) {
+                                    String currency, String key, Long customerId, Jwt jwt) {
+        validateRequest(type, amount, currency, key, customerId);
+        List<AccountNumberResponse> customerAccounts = accountServiceClient.getMyAccountNumbers(jwt);
+        if (customerAccounts == null) {
+            throw new IllegalStateException("Account Service returned no account list");
+        }
+        String finalSource = resolveAccountReference(source, customerAccounts);
+        String finalDestination = type == Type.TRANSFER
+                ? resolveTransferTarget(destination, jwt)
+                : resolveAccountReference(destination, customerAccounts);
 
-        validate(type, source, destination, amount, currency, key, customerId);
-
-        String finalSource = source == null ? null : source.trim();
-
-        String finalDestination = destination == null ? null : destination.trim();
+        validateAccounts(type, finalSource, finalDestination);
 
         String finalCurrency = currency.trim().toUpperCase(Locale.ROOT);
 
@@ -134,6 +139,44 @@ public class TransactionService {
     public TransactionRecord get(String reference) {
         return transactions.findByReference(reference)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
+    }
+
+    private String resolveAccountReference(String reference, List<AccountNumberResponse> customerAccounts) {
+        if (reference == null) {
+            return null;
+        }
+
+        String normalized = reference.trim();
+        boolean accountNumberReference = normalized.matches("(?i)ACC\\d+");
+        Long requestedId = accountNumberReference ? null : parseAccount(normalized);
+        AccountNumberResponse account = customerAccounts.stream()
+                .filter(Objects::nonNull)
+                .filter(candidate -> accountNumberReference
+                        ? normalized.equalsIgnoreCase(candidate.accountNumber())
+                        : requestedId.equals(candidate.id()))
+                .findFirst()
+                .orElseThrow(() -> new AccessDeniedException(
+                        "You are not authorized to access this account"));
+        if (account.id() == null) {
+            throw new IllegalStateException("Account Service returned an account without an ID");
+        }
+        return account.id().toString();
+    }
+
+    private String resolveTransferTarget(String reference, Jwt jwt) {
+        if (reference == null || reference.isBlank()) {
+            throw badRequest("Destination account is required");
+        }
+        AccountNumberResponse account;
+        try {
+            account = accountServiceClient.getTransferTarget(reference.trim(), jwt);
+        } catch (HttpClientErrorException.NotFound ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Destination account not found", ex);
+        }
+        if (account == null || account.id() == null || account.id() <= 0) {
+            throw new IllegalStateException("Account Service returned an invalid transfer destination");
+        }
+        return account.id().toString();
     }
 
     public TransactionRecord reconcile(String reference) {
@@ -244,8 +287,7 @@ public class TransactionService {
         return existing;
     }
 
-    private void validate(Type type, String source, String destination,
-                          BigDecimal amount, String currency, String key, Long customerId) {
+    private void validateRequest(Type type, BigDecimal amount, String currency, String key, Long customerId) {
         if (key == null || key.isBlank() || key.length() > 128) {
             throw badRequest("Idempotency-Key must have 1 to 128 characters");
         }
@@ -267,6 +309,9 @@ public class TransactionService {
         if (type == null) {
             throw badRequest("Transaction type is required");
         }
+    }
+
+    private void validateAccounts(Type type, String source, String destination) {
         switch (type) {
             case DEPOSIT -> requireAccount(destination);
             case WITHDRAWAL -> requireAccount(source);

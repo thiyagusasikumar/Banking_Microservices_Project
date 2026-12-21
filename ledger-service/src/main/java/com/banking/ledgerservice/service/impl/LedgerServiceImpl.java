@@ -1,6 +1,7 @@
 package com.banking.ledgerservice.service.impl;
 
 import com.banking.ledgerservice.constant.EntryType;
+import com.banking.ledgerservice.constant.LedgerEntryCategory;
 import com.banking.ledgerservice.dto.*;
 import com.banking.ledgerservice.entity.DailyBalanceSnapshot;
 import com.banking.ledgerservice.entity.LedgerEntry;
@@ -114,7 +115,7 @@ public class LedgerServiceImpl implements LedgerService {
         try {
             ledgerEntryRepository.saveAllAndFlush(entries);
         } catch (DataIntegrityViolationException exception) {
-            // The transaction ID is the idempotency key for Kafka event delivery.
+           throw new DataIntegrityViolationException(exception.getMessage());
         }
     }
 
@@ -236,8 +237,8 @@ public class LedgerServiceImpl implements LedgerService {
                 event.transactionId(), event.sourceAccountId(), EntryType.DEBIT, amount, currency);
         LedgerEntry credit = newEntry(
                 event.transactionId(), event.destinationAccountId(), EntryType.CREDIT, amount, currency);
-        debit.setEntryCategory(com.banking.ledgerservice.constant.LedgerEntryCategory.TRANSFER);
-        credit.setEntryCategory(com.banking.ledgerservice.constant.LedgerEntryCategory.TRANSFER);
+        debit.setEntryCategory(LedgerEntryCategory.TRANSFER);
+        credit.setEntryCategory(LedgerEntryCategory.TRANSFER);
         if (event.completedAt() != null) {
             debit.setCreatedAt(event.completedAt());
             credit.setCreatedAt(event.completedAt());

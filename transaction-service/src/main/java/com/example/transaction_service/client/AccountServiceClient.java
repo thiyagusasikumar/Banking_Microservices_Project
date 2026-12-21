@@ -58,4 +58,12 @@ public class AccountServiceClient {
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<AccountNumberResponse>>() {});
     }
+
+    public AccountNumberResponse getTransferTarget(String reference, Jwt jwt) {
+        return restClient.get()
+                .uri("/api/v1/accounts/transfer-target/{reference}", reference)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.getTokenValue())
+                .retrieve()
+                .body(AccountNumberResponse.class);
+    }
 }
