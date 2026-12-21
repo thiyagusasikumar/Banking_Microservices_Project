@@ -13,7 +13,6 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 public class AccountResponse {
-
     private Long id;
     private Long customerId;
     private String accountNumber;
@@ -23,6 +22,5 @@ public class AccountResponse {
     private AccountStatus accountStatus;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-
-
+    private BranchResponse branch;
 }

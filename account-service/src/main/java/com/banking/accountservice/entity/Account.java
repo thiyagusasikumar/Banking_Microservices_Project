@@ -56,6 +56,9 @@ public class Account {
     @Column(nullable = false, length = 30)
     private AccountStatus accountStatus;
 
+    @Column(nullable = false)
+    private Long branchId;
+
     @Version
     private Long version;
 

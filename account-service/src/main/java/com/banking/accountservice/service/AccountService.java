@@ -11,7 +11,7 @@ import java.util.List;
 
 public interface AccountService {
 
-    AccountResponse createAccount(CreateAccountRequest request);
+    AccountCreateResponse createAccount(CreateAccountRequest request);
 
     AccountResponse getAccountById(Long id, Long customerId);
 
@@ -34,4 +34,6 @@ public interface AccountService {
     AccountOperationResponse getOperation(String reference);
 
     List<AccountNumberResponse> getAccountNumbers(Long customerId);
+
+    AccountNumberResponse getTransferTarget(String reference);
 }

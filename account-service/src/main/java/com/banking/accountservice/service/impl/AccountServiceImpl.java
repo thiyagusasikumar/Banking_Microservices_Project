@@ -5,11 +5,10 @@ import com.banking.accountservice.dto.*;
 import com.banking.accountservice.entity.Account;
 import com.banking.accountservice.entity.AccountOutbox;
 import com.banking.accountservice.entity.AccountPosting;
-import com.banking.accountservice.repository.AccountPostingRepository;
-import com.banking.accountservice.repository.AccountRepository;
-import com.banking.accountservice.repository.AccountStatusHistoryRepository;
+import com.banking.accountservice.entity.Branch;
+import com.banking.accountservice.mapper.BranchMapper;
+import com.banking.accountservice.repository.*;
 
-import com.banking.accountservice.repository.OutboxRepository;
 import com.banking.accountservice.service.AccountService;
 import com.banking.accountservice.mapper.AccountMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -38,23 +37,27 @@ public class AccountServiceImpl implements AccountService {
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final OutboxRepository outboxRepository;
+    private final BranchRepository branchRepository;
+    private final BranchMapper branchMapper;
 
     public AccountServiceImpl(
             AccountRepository accountRepository,
             AccountStatusHistoryRepository historyRepository,
             AccountPostingRepository postingRepository,
-            @Qualifier("accountPostingTransactionTemplate") TransactionTemplate transactionTemplate, ObjectMapper objectMapper, OutboxRepository outboxRepository) {
+            @Qualifier("accountPostingTransactionTemplate") TransactionTemplate transactionTemplate, ObjectMapper objectMapper, OutboxRepository outboxRepository, BranchRepository branchRepository, BranchMapper branchMapper) {
         this.accountRepository = accountRepository;
         this.historyRepository = historyRepository;
         this.postingRepository = postingRepository;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.outboxRepository = outboxRepository;
+        this.branchRepository = branchRepository;
+        this.branchMapper = branchMapper;
     }
 
     @Override
     @Transactional
-    public AccountResponse createAccount(CreateAccountRequest request) {
+    public AccountCreateResponse createAccount(CreateAccountRequest request) {
 
         if (request == null || request.getCustomerId() == null || request.getCustomerId() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID must be positive");
@@ -62,7 +65,9 @@ public class AccountServiceImpl implements AccountService {
         if (request.getAccountType() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account type is required");
         }
-
+        if (request.getCurrency() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Branch id is required");
+        }
         if (!"INR".equals(request.getCurrency())) {
 
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only INR currency is supported");
@@ -73,6 +78,7 @@ public class AccountServiceImpl implements AccountService {
         account.setCustomerId(request.getCustomerId());
         account.setAccountType(request.getAccountType());
         account.setCurrency(request.getCurrency());
+        account.setBranchId(request.getBranchId());
 
         account.setAccountNumber("ACC" + accountRepository.generateAccountNumber());
 
@@ -83,9 +89,9 @@ public class AccountServiceImpl implements AccountService {
         account.setUpdatedAt(now);
 
         Account savedAccount = accountRepository.save(account);
-        AccountOutbox accountOutbox=createOutbox(savedAccount,EventType.ACCOUNT_CREATED);
+        AccountOutbox accountOutbox = createOutbox(savedAccount, EventType.ACCOUNT_CREATED);
         outboxRepository.save(accountOutbox);
-        return AccountMapper.toResponse(savedAccount);
+        return AccountMapper.toCreateAccountResponse(savedAccount);
     }
 
     @Override
@@ -98,8 +104,11 @@ public class AccountServiceImpl implements AccountService {
         Account account = accountRepository.findByIdAndCustomerId(id, customerId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Account not found with id: " + id));
+        BranchResponse branchResponse = branchRepository.findById(account.getBranchId())
+                .map(branchMapper::toBranchResponse)
+                .orElse(null);
 
-        return AccountMapper.toResponse(account);
+        return AccountMapper.toResponse(account, branchResponse);
     }
 
     @Override
@@ -110,8 +119,10 @@ public class AccountServiceImpl implements AccountService {
         requireValidCustomerId(customerId);
         Account account = accountRepository.findByAccountNumberAndCustomerId(accountNumber, customerId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
-
-        return AccountMapper.toResponse(account);
+        BranchResponse branchResponse = branchRepository.findById(account.getBranchId())
+                .map(branchMapper::toBranchResponse)
+                .orElse(null);
+        return AccountMapper.toResponse(account,branchResponse);
     }
 
     @Override
@@ -190,6 +201,7 @@ public class AccountServiceImpl implements AccountService {
 
         return AccountMapper.toResponse(savedAccount);
     }
+
     @Override
     @Transactional
     public void deleteAccount(Long id) {
@@ -256,6 +268,34 @@ public class AccountServiceImpl implements AccountService {
         }
 
         return accountRepository.findAccountNumbers(customerId);
+    }
+
+    @Override
+    public AccountNumberResponse getTransferTarget(String reference) {
+        if (reference == null || reference.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Destination account is required");
+        }
+
+        String normalized = reference.trim();
+        Account account;
+        if (normalized.matches("(?i)ACC\\d+")) {
+            account = accountRepository.findByAccountNumber(normalized.toUpperCase(Locale.ROOT))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destination account not found"));
+        } else {
+            try {
+                long accountId = Long.parseLong(normalized);
+                if (accountId <= 0) {
+                    throw new NumberFormatException("Account ID must be positive");
+                }
+                account = accountRepository.findById(accountId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destination account not found"));
+            } catch (NumberFormatException ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Destination must be an account ID or account number", ex);
+            }
+        }
+
+        return new AccountNumberResponse(account.getId(), account.getAccountNumber());
     }
 
     private AccountOperationResponse postOnce(AccountOperationRequest request) {
@@ -374,7 +414,8 @@ public class AccountServiceImpl implements AccountService {
                     "Access token is missing a valid customer_id claim");
         }
     }
-    private AccountOutbox createOutbox(Account account,EventType eventType) {
+
+    private AccountOutbox createOutbox(Account account, EventType eventType) {
 
         AccountEvent event = new AccountEvent(
                 UUID.randomUUID().toString(),

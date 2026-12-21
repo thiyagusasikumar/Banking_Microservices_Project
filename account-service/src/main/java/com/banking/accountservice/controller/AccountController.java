@@ -26,11 +26,11 @@ public class AccountController {
     private final AccountService accountService;
 
     @PostMapping
-    public ResponseEntity<AccountResponse> createAccount(@Valid @RequestBody CreateAccountRequest request, @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<AccountCreateResponse> createAccount(@Valid @RequestBody CreateAccountRequest request, @AuthenticationPrincipal Jwt jwt) {
 
         request.setCustomerId(getCustomerId(jwt));
 
-        AccountResponse response = accountService.createAccount(request);
+        AccountCreateResponse response = accountService.createAccount(request);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -109,6 +109,11 @@ public class AccountController {
         Long customerId=getCustomerId(jwt);
 
         return ResponseEntity.ok(accountService.getAccountNumbers(customerId));
+    }
+
+    @GetMapping("/transfer-target/{reference}")
+    public ResponseEntity<AccountNumberResponse> getTransferTarget(@PathVariable String reference) {
+        return ResponseEntity.ok(accountService.getTransferTarget(reference));
     }
 
     private Long getCustomerId(Jwt jwt) {

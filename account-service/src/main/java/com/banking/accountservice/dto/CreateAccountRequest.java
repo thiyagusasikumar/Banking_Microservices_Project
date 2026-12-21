@@ -17,6 +17,9 @@ public class CreateAccountRequest {
     @NotNull(message = "Account type is required")
     private AccountType accountType;
 
+    @NotNull(message = "Branch id must not be null")
+    private Long branchId;
+
     @NotBlank(message = "Currency is required")
     @Pattern(regexp = "INR", message = "Only INR currency is supported")
     private String currency;

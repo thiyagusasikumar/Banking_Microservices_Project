@@ -12,6 +12,7 @@ CREATE TABLE accounts (
                           currency VARCHAR(3) NOT NULL,
                           account_status VARCHAR(30) NOT NULL,
                           version BIGINT NOT NULL DEFAULT 0,
+                          branch_id BIGINT NOT NULL DEFAULT 0,
                           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
