@@ -7,6 +7,7 @@ import com.banking.notificationservice.dto.NotificationResponse;
 import com.banking.notificationservice.dto.TransactionEvent;
 import org.springframework.data.domain.Page;
 import org.springframework.security.oauth2.jwt.Jwt;
+import java.util.UUID;
 
 
 public interface NotificationService {
@@ -27,5 +28,5 @@ public interface NotificationService {
 
     void createAuthEvent(AuthEvent authEvent);
 
-    Long requireCustomerId(Jwt jwt);
+    UUID requireCustomerId(Jwt jwt);
 }

@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -44,7 +45,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public Page<NotificationResponse> searchNotification(
             String query, int page, int size, String sortBy, String filter, String direction, Jwt jwt) {
-        Long recipientId = requireCustomerId(jwt);
+        UUID recipientId = requireCustomerId(jwt);
         if (page < 0) {
             throw new IllegalArgumentException("Page must be zero or greater.");
         }
@@ -89,7 +90,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void markAsRead(Long id, Jwt jwt) {
         requireValidNotificationId(id);
-        Long recipientId = requireCustomerId(jwt);
+        UUID recipientId = requireCustomerId(jwt);
         Notification notification = notificationRepository.findByIdAndRecipientId(id, recipientId).orElseThrow(() -> new ResourceNotFoundException("Notification not found"));
         if (!notification.isRead()) {
             notification.setRead(true);
@@ -102,14 +103,14 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public int markAllAsRead(Jwt jwt) {
-        Long recipientId = requireCustomerId(jwt);
+        UUID recipientId = requireCustomerId(jwt);
         return notificationRepository.markAllAsRead(recipientId, Instant.now());
     }
 
     @Override
     public NotificationResponse getNotificationById(Long id, Jwt jwt) {
         requireValidNotificationId(id);
-        Long recipientId = requireCustomerId(jwt);
+        UUID recipientId = requireCustomerId(jwt);
         Notification notification = notificationRepository.findByIdAndRecipientId(id, recipientId).orElseThrow(() -> new ResourceNotFoundException("Notification not found"));
         return notificationMapper.toNotificationResponse(notification);
     }
@@ -332,7 +333,7 @@ public class NotificationServiceImpl implements NotificationService {
 
 
     @Override
-    public Long requireCustomerId(Jwt jwt) {
+    public UUID requireCustomerId(Jwt jwt) {
         String value = jwt == null ? null : jwt.getClaimAsString("customer_id");
 
         if (value == null || value.isBlank()) {
@@ -340,15 +341,15 @@ public class NotificationServiceImpl implements NotificationService {
         }
 
         try {
-            return Long.valueOf(value);
-        } catch (NumberFormatException e) {
-            throw new ForbiddenOperationException("JWT customer_id must be numeric.", e);
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            throw new ForbiddenOperationException("JWT customer_id must be a UUID.", e);
         }
     }
 
     @Override
     public long getUnreadCount(Jwt jwt) {
-        Long recipientId = requireCustomerId(jwt);
+        UUID recipientId = requireCustomerId(jwt);
         return notificationRepository.countByRecipientIdAndReadFalse(recipientId);
     }
 

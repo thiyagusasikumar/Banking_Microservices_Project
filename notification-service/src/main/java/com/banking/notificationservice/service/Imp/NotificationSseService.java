@@ -7,13 +7,14 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class NotificationSseService {
-    private final Map<Long, Set<SseEmitter>> sseEmitters = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<SseEmitter>> sseEmitters = new ConcurrentHashMap<>();
 
-    public SseEmitter subscribe(Long customerId) {
+    public SseEmitter subscribe(UUID customerId) {
         SseEmitter emitter = new SseEmitter(0L);
         sseEmitters.compute(customerId, (id, emitters) -> {
             Set<SseEmitter> customerEmitters =
@@ -39,7 +40,7 @@ public class NotificationSseService {
         return emitter;
     }
 
-    public void sendToCustomer(Long customerId, NotificationResponse notification) {
+    public void sendToCustomer(UUID customerId, NotificationResponse notification) {
         Set<SseEmitter> customerEmitters = sseEmitters.get(customerId);
         if (customerEmitters == null) {
             return;
@@ -57,7 +58,7 @@ public class NotificationSseService {
         }
     }
 
-    private void removeEmitter(Long customerId, SseEmitter emitter) {
+    private void removeEmitter(UUID customerId, SseEmitter emitter) {
         sseEmitters.computeIfPresent(customerId, (id, emitters) -> {
             emitters.remove(emitter);
             return emitters.isEmpty() ? null : emitters;

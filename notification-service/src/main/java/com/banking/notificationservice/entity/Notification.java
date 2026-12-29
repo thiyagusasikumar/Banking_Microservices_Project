@@ -11,6 +11,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Getter
@@ -28,7 +29,7 @@ public class Notification {
     private Long id;
 
     @Column(nullable = false)
-    private Long recipientId;
+    private UUID recipientId;
 
     @Column(nullable = false)
     private String eventId;

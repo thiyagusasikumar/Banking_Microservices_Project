@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.UUID;
 import java.util.Optional;
 
 @Repository
@@ -30,12 +31,12 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     )
     """)
     Page<Notification> searchNotification(
-            @Param("recipientId") Long recipientId,
+            @Param("recipientId") UUID recipientId,
             @Param("query") String query,
             @Param("filter") String filter,
             Pageable pageable);
 
-    Optional<Notification> findByIdAndRecipientId(Long id, Long recipientId);
+    Optional<Notification> findByIdAndRecipientId(Long id, UUID recipientId);
 
     @Modifying
     @Query("""
@@ -46,13 +47,13 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                   AND n.read = false
             """)
     int markAllAsRead(
-            @Param("customerId") Long customerId,
+            @Param("customerId") UUID customerId,
             @Param("readAt") Instant readAt
     );
 
 
-    boolean existsByEventIdAndRecipientId(String eventId, Long recipientId);
+    boolean existsByEventIdAndRecipientId(String eventId, UUID recipientId);
 
 
-    long countByRecipientIdAndReadFalse(Long recipientId);
+    long countByRecipientIdAndReadFalse(UUID recipientId);
 }
