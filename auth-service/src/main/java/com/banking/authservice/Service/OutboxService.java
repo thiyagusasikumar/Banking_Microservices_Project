@@ -20,15 +20,15 @@ public class OutboxService {
     private final OutboxEventRepository outBoxEventRepository;
     private final ObjectMapper objectMapper;
 
-    public void saveUserRegisteredEvent(User user) {
+    public void saveUserRegisteredEvent(User user, String customerName) {
 
         String eventId = UUID.randomUUID().toString();
 
         AuthEvent event = new AuthEvent(
                 eventId,
                 "REGISTRATION_COMPLETED",
-                user.getId(),
-                user.getFirstName() + " " + user.getLastName(),
+                user.getCustomerId(),
+                customerName,
                 user.getEmail(),
                 Instant.now()
         );

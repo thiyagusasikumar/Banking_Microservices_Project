@@ -27,6 +27,7 @@ public class RegistrationAttemptService {
     ) {
         RegistrationAttempt registrationAttempt = new RegistrationAttempt();
         registrationAttempt.setAttemptId(UUID.randomUUID().toString());
+        registrationAttempt.setCustomerId(UUID.randomUUID());
         registrationAttempt.setUserName(userName);
         registrationAttempt.setEmail(email);
         registrationAttempt.setRegistrationType(registrationType);
@@ -46,9 +47,43 @@ public class RegistrationAttemptService {
                         List.of(
                                 RegistrationAttemptStatus.STARTED,
                                 RegistrationAttemptStatus.IDENTITY_CREATED,
-                                RegistrationAttemptStatus.LOCAL_USER_CREATED
+                                RegistrationAttemptStatus.LOCAL_USER_CREATED,
+                                RegistrationAttemptStatus.CUSTOMER_CREATED
                         )
                 );
+    }
+
+    public Optional<RegistrationAttempt> findIncompleteAttemptByEmail(
+            String email,
+            RegistrationType registrationType
+    ) {
+        return registrationAttemptRepository
+                .findFirstByEmailAndRegistrationTypeAndRegistrationStatusInOrderByCreatedAtAsc(
+                        email,
+                        registrationType,
+                        List.of(
+                                RegistrationAttemptStatus.STARTED,
+                                RegistrationAttemptStatus.IDENTITY_CREATED,
+                                RegistrationAttemptStatus.LOCAL_USER_CREATED,
+                                RegistrationAttemptStatus.CUSTOMER_CREATED
+                        )
+                );
+    }
+
+    public Optional<RegistrationAttempt> findCompletedAttemptByUserName(
+            String userName,
+            RegistrationType registrationType
+    ) {
+        return registrationAttemptRepository.findFirstByUserNameAndRegistrationTypeAndRegistrationStatus(
+                userName, registrationType, RegistrationAttemptStatus.COMPLETED);
+    }
+
+    public Optional<RegistrationAttempt> findCompletedAttemptByEmail(
+            String email,
+            RegistrationType registrationType
+    ) {
+        return registrationAttemptRepository.findFirstByEmailAndRegistrationTypeAndRegistrationStatus(
+                email, registrationType, RegistrationAttemptStatus.COMPLETED);
     }
 
     public void updateEmail(String attemptId, String email) {
@@ -58,6 +93,18 @@ public class RegistrationAttemptService {
                 ));
         attempt.setEmail(email);
         registrationAttemptRepository.save(attempt);
+    }
+
+    public UUID ensureCustomerId(String attemptId) {
+        RegistrationAttempt attempt = registrationAttemptRepository.findByAttemptId(attemptId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Registration attempt not found: " + attemptId
+                ));
+        if (attempt.getCustomerId() == null) {
+            attempt.setCustomerId(UUID.randomUUID());
+            registrationAttemptRepository.save(attempt);
+        }
+        return attempt.getCustomerId();
     }
 
     public void updateStatus(String attemptId, RegistrationAttemptStatus registrationAttemptStatus) {
@@ -83,9 +130,9 @@ public class RegistrationAttemptService {
 
         attempt.setKeycloakUserId(keycloakUserId);
 
-        attempt.setRegistrationStatus(
-                RegistrationAttemptStatus.IDENTITY_CREATED
-        );
+        if (attempt.getRegistrationStatus() == RegistrationAttemptStatus.STARTED) {
+            attempt.setRegistrationStatus(RegistrationAttemptStatus.IDENTITY_CREATED);
+        }
 
         registrationAttemptRepository.save(attempt);
     }
@@ -102,9 +149,10 @@ public class RegistrationAttemptService {
 
         attempt.setLocalUserId(localUserId);
 
-        attempt.setRegistrationStatus(
-                RegistrationAttemptStatus.LOCAL_USER_CREATED
-        );
+        if (attempt.getRegistrationStatus() == RegistrationAttemptStatus.STARTED
+                || attempt.getRegistrationStatus() == RegistrationAttemptStatus.IDENTITY_CREATED) {
+            attempt.setRegistrationStatus(RegistrationAttemptStatus.LOCAL_USER_CREATED);
+        }
 
         registrationAttemptRepository.save(attempt);
     }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.Setter;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -12,7 +13,7 @@ public class CreateAccountRequest {
 
     // Set by AccountController from the validated access token, never from request JSON.
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    private Long customerId;
+    private UUID customerId;
 
     @NotNull(message = "Account type is required")
     private AccountType accountType;

@@ -12,12 +12,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.Objects;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials(
@@ -93,6 +96,27 @@ public class GlobalExceptionHandler {
                         Instant.now()
                 ));
     }
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(
+            ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        ErrorCode errorCode = switch (status) {
+            case BAD_REQUEST -> ErrorCode.METHOD_ARGUMENT_INVALID;
+            case CONFLICT -> ErrorCode.DATA_CONFLICT;
+            case BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT ->
+                    ErrorCode.CUSTOMER_SERVICE_COMMUNICATION_FAILED;
+            default -> status.is5xxServerError()
+                    ? ErrorCode.CUSTOMER_SERVICE_COMMUNICATION_FAILED
+                    : ErrorCode.CUSTOMER_SERVICE_REQUEST_REJECTED;
+        };
+        return ResponseEntity.status(status)
+                .body(new ErrorResponse(
+                        status.value(),
+                        errorCode.name(),
+                        ex.getReason() == null ? "Request could not be completed" : ex.getReason(),
+                        Instant.now()
+                ));
+    }
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgumentException(IllegalArgumentException ex) {
         ErrorResponse errorResponse = new ErrorResponse(
@@ -113,6 +137,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.error("Database constraint violation", ex);
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse(409,ErrorCode.DATA_CONFLICT.name(), "Data conflict", Instant.now()));
     }
@@ -141,5 +166,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
                 .body(errorResponse);
+    }
+
+    @ExceptionHandler(DuplicateEmailException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicateEmailException(DuplicateEmailException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(
+                        HttpStatus.CONFLICT.value(),
+                        ErrorCode.DUPLICATE_EMAIL.name(),
+                        ex.getMessage(),
+                        Instant.now()
+                ));
     }
 }

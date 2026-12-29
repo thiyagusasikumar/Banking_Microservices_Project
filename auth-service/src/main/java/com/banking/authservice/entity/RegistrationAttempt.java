@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "registration_attempts")
@@ -41,6 +41,9 @@ public class RegistrationAttempt {
 
     @Column(name = "local_user_id")
     private Long localUserId;
+
+    @Column(name = "customer_id", columnDefinition = "uuid")
+    private UUID customerId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "registration_status", nullable = false, length = 32)

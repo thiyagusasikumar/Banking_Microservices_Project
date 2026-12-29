@@ -1,11 +1,12 @@
 package com.banking.authservice.dto;
 
 import java.time.Instant;
+import java.util.UUID;
 
 public record AuthEvent (
         String eventId,
         String eventType,
-        Long customerId,
+        UUID customerId,
         String customerName,
         String email,
         Instant occurredAt

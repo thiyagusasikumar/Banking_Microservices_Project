@@ -74,7 +74,7 @@ public class KeycloakUserService {
         );
 
         user.setAttributes(attributes);
-        return createUser(user, Roles.CUSTOMER.name());
+        return createUser(user, Roles.CUSTOMER.name(), attemptId);
     }
 
     public String createEmployee(RegisterEmployeeRequest request, EmployeeRoles newRole, String attemptId) {
@@ -91,29 +91,56 @@ public class KeycloakUserService {
         );
 
         user.setAttributes(attributes);
-        return createUser(user, newRole.name());
+        return createUser(user, newRole.name(), attemptId);
     }
     public Optional<UserRepresentation> findUserByRegistrationAttempt(
             String attemptId) {
+        KeyCloakCreationException lastFailure = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                List<UserRepresentation> users = keycloak
+                        .realm(realm)
+                        .users()
+                        .searchByAttributes("registration_attempt_id:" + attemptId);
 
-        List<UserRepresentation> users = keycloak
-                .realm(realm)
-                .users()
-                .searchByAttributes(
-                        "registration_attempt_id:" + attemptId
-                );
+                if (users.isEmpty()) {
+                    if (attempt < 3) {
+                        pauseBeforeIdentityLookupRetry(attempt);
+                    }
+                    continue;
+                }
+                if (users.size() > 1) {
+                    throw new IllegalStateException(
+                            "Multiple Keycloak users found for registration attempt");
+                }
+                return Optional.of(users.get(0));
+            } catch (ProcessingException ex) {
+                lastFailure = new KeyCloakCreationException(
+                        "Identity provider is unavailable", ex, true);
+            } catch (WebApplicationException ex) {
+                int status = ex.getResponse() == null ? 0 : ex.getResponse().getStatus();
+                boolean retryable = status == 429 || status >= 500;
+                lastFailure = new KeyCloakCreationException(
+                        "Identity provider could not look up registration", ex, retryable);
+                if (!retryable) {
+                    throw lastFailure;
+                }
+            }
 
-        if (users.isEmpty()) {
-            return Optional.empty();
+            if (attempt < 3) {
+                try {
+                    Thread.sleep(200L * attempt);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new KeyCloakCreationException(
+                            "Identity provider retry was interrupted", ex, true);
+                }
+            }
         }
-
-        if (users.size() > 1) {
-            throw new IllegalStateException(
-                    "Multiple Keycloak users found for registration attempt"
-            );
+        if (lastFailure != null) {
+            throw lastFailure;
         }
-
-        return Optional.of(users.get(0));
+        return Optional.empty();
     }
 
     public void verifyCredentials(String userName, String password) {
@@ -164,6 +191,7 @@ public class KeycloakUserService {
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setEnabled(true);
+        user.setEmailVerified(false);
         if (phoneNumber != null) {
             user.setAttributes(Map.of("phoneNumber", List.of(phoneNumber)));
         }
@@ -176,7 +204,63 @@ public class KeycloakUserService {
         return user;
     }
 
-    private String createUser(UserRepresentation user, String roleName) {
+    private String createUser(UserRepresentation user, String roleName, String attemptId) {
+        KeyCloakCreationException lastFailure = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                return createUserOnce(user, roleName);
+            } catch (DuplicateUserException ex) {
+                try {
+                    Optional<UserRepresentation> createdUser =
+                            findUserByRegistrationAttempt(attemptId);
+                    if (createdUser.isPresent()) {
+                        return createdUser.get().getId();
+                    }
+                } catch (KeyCloakCreationException lookupFailure) {
+                    ex.addSuppressed(lookupFailure);
+                }
+                throw ex;
+            } catch (KeyCloakCreationException ex) {
+                lastFailure = ex;
+
+                try {
+                    Optional<UserRepresentation> createdUser =
+                            findUserByRegistrationAttempt(attemptId);
+                    if (createdUser.isPresent()) {
+                        return createdUser.get().getId();
+                    }
+                } catch (RuntimeException lookupFailure) {
+                    ex.addSuppressed(lookupFailure);
+                }
+
+                if (!ex.isRetryable()) {
+                    throw ex;
+                }
+                if (attempt < 3) {
+                    try {
+                        Thread.sleep(200L * attempt);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new KeyCloakCreationException(
+                                "Identity provider retry was interrupted", interrupted, true);
+                    }
+                }
+            }
+        }
+        throw lastFailure;
+    }
+
+    private void pauseBeforeIdentityLookupRetry(int attempt) {
+        try {
+            Thread.sleep(200L * attempt);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new KeyCloakCreationException(
+                    "Identity provider retry was interrupted", ex, true);
+        }
+    }
+
+    private String createUserOnce(UserRepresentation user, String roleName) {
         try {
             RealmResource realmResource = keycloak.realm(realm);
             RoleRepresentation role = realmResource.roles()
@@ -188,7 +272,11 @@ public class KeycloakUserService {
                     throw new DuplicateUserException("Username or email already exists");
                 }
                 if (response.getStatus() != Response.Status.CREATED.getStatusCode()) {
-                    throw new KeyCloakCreationException("Identity provider could not create user");
+                    int status = response.getStatus();
+                    throw new KeyCloakCreationException(
+                            "Identity provider could not create user",
+                            null,
+                            status == 429 || status >= 500);
                 }
 
                 String location = response.getHeaderString("Location");
@@ -205,13 +293,16 @@ public class KeycloakUserService {
                 return userId;
             }
         } catch (WebApplicationException ex) {
-            if (ex.getResponse() != null
-                    && ex.getResponse().getStatus() == Response.Status.CONFLICT.getStatusCode()) {
+            int status = ex.getResponse() == null ? 0 : ex.getResponse().getStatus();
+            if (status == Response.Status.CONFLICT.getStatusCode()) {
                 throw new DuplicateUserException("Username or email already exists");
             }
-            throw new KeyCloakCreationException("Identity provider could not create user", ex);
+            throw new KeyCloakCreationException(
+                    "Identity provider could not create user",
+                    ex,
+                    status == 429 || status >= 500);
         } catch (ProcessingException ex) {
-            throw new KeyCloakCreationException("Identity provider is unavailable", ex);
+            throw new KeyCloakCreationException("Identity provider is unavailable", ex, true);
         }
     }
     public void updateProfile(String keycloakUserId, UserUpdateRequest request){
@@ -281,7 +372,7 @@ public class KeycloakUserService {
                     "Refresh token is invalid or expired");
         }
     }
-    public void updateCustomerIdAttribute(Long customerId,String keycloakUserId) {
+    public void updateCustomerIdAttribute(java.util.UUID customerId,String keycloakUserId) {
         UserResource userResource = keycloak
                 .realm(realm)
                 .users()

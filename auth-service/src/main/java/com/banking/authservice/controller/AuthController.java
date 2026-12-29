@@ -23,12 +23,10 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
-    private final KeycloakUserService keycloakUserService;
     private final CookieUtil cookieUtil;
 
-    public AuthController(AuthService authService, KeycloakUserService keycloakUserService, CookieUtil cookieUtil) {
+    public AuthController(AuthService authService, CookieUtil cookieUtil) {
         this.authService = authService;
-        this.keycloakUserService = keycloakUserService;
         this.cookieUtil = cookieUtil;
     }
 
@@ -71,8 +69,8 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
     @PatchMapping("/me/update")
-    public ResponseEntity<UserUpdateResponse> userUpdate(
-            @AuthenticationPrincipal Jwt jwt,
+            public ResponseEntity<UserUpdateResponse> userUpdate(
+                    @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody UserUpdateRequest updateRequest) {
         UserUpdateResponse response=authService.userUpdate(jwt.getSubject(),updateRequest);
         return ResponseEntity.ok(response);
