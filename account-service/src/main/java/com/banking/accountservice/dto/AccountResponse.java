@@ -6,6 +6,7 @@ import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 
 @Getter
@@ -14,7 +15,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class AccountResponse {
     private Long id;
-    private Long customerId;
+    private UUID customerId;
     private String accountNumber;
     private AccountType accountType;
     private BigDecimal balance;

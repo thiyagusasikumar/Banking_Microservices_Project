@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/accounts")
@@ -46,6 +47,11 @@ public class AccountController {
             @PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(accountService.getByAccountNumber(accountNumber, getCustomerId(jwt)));
     }
+    @GetMapping("/operations/by-number/{accountNumber}")
+    public ResponseEntity<AccountResponse> getByAccountNumbers(
+            @PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.getByAccountNumber(accountNumber, getCustomerId(jwt)));
+    }
 
     @GetMapping("/me")
     public ResponseEntity<List<AccountResponse>> getMyAccounts(@AuthenticationPrincipal Jwt jwt) {
@@ -53,12 +59,12 @@ public class AccountController {
     }
 
     @GetMapping("/me/customer-id")
-    public ResponseEntity<java.util.Map<String, Long>> getCurrentCustomerId(@AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<java.util.Map<String, UUID>> getCurrentCustomerId(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(java.util.Map.of("customerId", getCustomerId(jwt)));
     }
 
     @GetMapping("/customer/{customerId}")
-    public ResponseEntity<List<AccountResponse>> getByCustomerId(@PathVariable Long customerId) {
+    public ResponseEntity<List<AccountResponse>> getByCustomerId(@PathVariable UUID customerId) {
 
         return ResponseEntity.ok(accountService.getByCustomerId(customerId));
     }
@@ -106,7 +112,7 @@ public class AccountController {
 
     @GetMapping("/getAccountNumbers")
     public ResponseEntity<List<AccountNumberResponse>> getAccountNumbers(@AuthenticationPrincipal Jwt jwt) {
-        Long customerId=getCustomerId(jwt);
+        UUID customerId=getCustomerId(jwt);
 
         return ResponseEntity.ok(accountService.getAccountNumbers(customerId));
     }
@@ -116,15 +122,11 @@ public class AccountController {
         return ResponseEntity.ok(accountService.getTransferTarget(reference));
     }
 
-    private Long getCustomerId(Jwt jwt) {
+    private UUID getCustomerId(Jwt jwt) {
         String customerIdClaim = jwt.getClaimAsString("customer_id");
         try {
-            long customerId = Long.parseLong(customerIdClaim);
-            if (customerId <= 0) {
-                throw new NumberFormatException("customer_id must be positive");
-            }
-            return customerId;
-        } catch (NumberFormatException | NullPointerException ex) {
+            return UUID.fromString(customerIdClaim);
+        } catch (IllegalArgumentException | NullPointerException ex) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                     "Access token is missing a valid customer_id claim", ex);
         }

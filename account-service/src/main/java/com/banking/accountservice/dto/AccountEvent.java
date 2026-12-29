@@ -5,6 +5,7 @@ import com.banking.accountservice.constant.EventType;
 import lombok.*;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -16,7 +17,7 @@ public class AccountEvent {
 
     private EventType eventType;
 
-    private Long customerId;
+    private UUID customerId;
 
     private Long accountId;
 

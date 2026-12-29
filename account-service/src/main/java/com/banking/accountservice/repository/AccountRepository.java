@@ -15,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface AccountRepository extends JpaRepository<Account, Long> {
 
@@ -23,11 +24,11 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     Optional<Account> findByAccountNumber(String accountNumber);
 
-    Optional<Account> findByAccountNumberAndCustomerId(String accountNumber, Long customerId);
+    Optional<Account> findByAccountNumberAndCustomerId(String accountNumber, UUID customerId);
 
-    List<Account> findByCustomerId(Long customerId);
+    List<Account> findByCustomerId(UUID customerId);
 
-    Optional<Account> findByIdAndCustomerId(Long id, Long customerId);
+    Optional<Account> findByIdAndCustomerId(Long id, UUID customerId);
 
     Page<Account> findByAccountStatusAndAccountType(AccountStatus status, AccountType type, Pageable pageable);
 
@@ -56,6 +57,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     WHERE a.customerId = :customerId
 """)
     List<AccountNumberResponse> findAccountNumbers(
-            @Param("customerId") Long customerId
+            @Param("customerId") UUID customerId
     );
 }

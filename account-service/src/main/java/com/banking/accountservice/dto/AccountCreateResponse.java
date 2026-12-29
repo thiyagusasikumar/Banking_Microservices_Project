@@ -4,11 +4,12 @@ import com.banking.accountservice.constant.AccountStatus;
 import com.banking.accountservice.constant.AccountType;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.time.LocalDateTime;
 
 public record AccountCreateResponse(
         Long id,
-        Long customerId,
+        UUID customerId,
         String accountNumber,
         AccountType accountType,
         BigDecimal balance,

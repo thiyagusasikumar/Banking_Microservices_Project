@@ -5,7 +5,6 @@ import com.banking.accountservice.dto.*;
 import com.banking.accountservice.entity.Account;
 import com.banking.accountservice.entity.AccountOutbox;
 import com.banking.accountservice.entity.AccountPosting;
-import com.banking.accountservice.entity.Branch;
 import com.banking.accountservice.mapper.BranchMapper;
 import com.banking.accountservice.repository.*;
 
@@ -59,8 +58,8 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public AccountCreateResponse createAccount(CreateAccountRequest request) {
 
-        if (request == null || request.getCustomerId() == null || request.getCustomerId() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID must be positive");
+        if (request == null || request.getCustomerId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID is required");
         }
         if (request.getAccountType() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account type is required");
@@ -95,7 +94,7 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    public AccountResponse getAccountById(Long id, Long customerId) {
+    public AccountResponse getAccountById(Long id, UUID customerId) {
 
         if (id == null || id <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account ID must be positive");
@@ -112,7 +111,7 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    public AccountResponse getByAccountNumber(String accountNumber, Long customerId) {
+    public AccountResponse getByAccountNumber(String accountNumber, UUID customerId) {
         if (accountNumber == null || accountNumber.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account number is required");
         }
@@ -126,17 +125,17 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    public List<AccountResponse> getMyAccounts(Long customerId) {
+    public List<AccountResponse> getMyAccounts(UUID customerId) {
 
         return getByCustomerId(customerId);
     }
 
     @Override
-    public List<AccountResponse> getByCustomerId(Long customerId) {
+    public List<AccountResponse> getByCustomerId(UUID customerId) {
 
-        if (customerId == null || customerId <= 0) {
+        if (customerId == null) {
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID must be positive");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID is required");
         }
 
         List<Account> accounts = accountRepository.findByCustomerId(customerId);
@@ -217,7 +216,7 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    public BalanceResponse getBalance(Long id, Long customerId) {
+    public BalanceResponse getBalance(Long id, UUID customerId) {
         if (id == null || id <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account ID must be positive");
         }
@@ -261,10 +260,10 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    public List<AccountNumberResponse> getAccountNumbers(Long customerId) {
-        if (customerId == null || customerId <= 0) {
+    public List<AccountNumberResponse> getAccountNumbers(UUID customerId) {
+        if (customerId == null) {
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID must be positive");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer ID is required");
         }
 
         return accountRepository.findAccountNumbers(customerId);
@@ -408,8 +407,8 @@ public class AccountServiceImpl implements AccountService {
                 posting.getFailureReason());
     }
 
-    private void requireValidCustomerId(Long customerId) {
-        if (customerId == null || customerId <= 0) {
+    private void requireValidCustomerId(UUID customerId) {
+        if (customerId == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                     "Access token is missing a valid customer_id claim");
         }

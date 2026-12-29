@@ -6,9 +6,6 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,6 +13,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "accounts")
@@ -30,9 +28,8 @@ public class Account {
     private Long id;
 
     @NotNull(message = "Customer ID is required")
-    @Positive(message = "Customer ID must be positive")
     @Column(nullable = false)
-    private Long customerId;
+    private UUID customerId;
 
     @Column(nullable = false, unique = true, length = 50)
     private String accountNumber;
