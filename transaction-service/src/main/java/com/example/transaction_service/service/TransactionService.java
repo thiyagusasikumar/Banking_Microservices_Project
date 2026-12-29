@@ -1,5 +1,6 @@
 package com.example.transaction_service.service;
 
+import com.example.transaction_service.constants.Direction;
 import com.example.transaction_service.dto.*;
 import com.example.transaction_service.specifications.TransactionSpecification;
 import com.example.transaction_service.client.AccountServiceClient;
@@ -33,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class TransactionService {
@@ -77,7 +79,7 @@ public class TransactionService {
     }
 
     public TransactionRecord create(Type type, String source, String destination, BigDecimal amount,
-                                    String currency, String key, Long customerId, Jwt jwt) {
+                                    String currency, String key, UUID customerId, Jwt jwt) {
         validateRequest(type, amount, currency, key, customerId);
         List<AccountNumberResponse> customerAccounts = accountServiceClient.getMyAccountNumbers(jwt);
         if (customerAccounts == null) {
@@ -89,6 +91,7 @@ public class TransactionService {
                 : resolveAccountReference(destination, customerAccounts);
 
         validateAccounts(type, finalSource, finalDestination);
+        List<AccountNumberResponse> accountNumberResponse = accountServiceClient.getMyAccountNumbers(jwt);
 
         String finalCurrency = currency.trim().toUpperCase(Locale.ROOT);
 
@@ -115,6 +118,22 @@ public class TransactionService {
         Instant now = Instant.now();
         pending.setCreatedAt(now);
         pending.setUpdatedAt(now);
+        Set<String> accountIds = accountNumberResponse.stream()
+                .map(AccountNumberResponse::id)
+                .filter(Objects::nonNull)
+                .map(String::valueOf)
+                .collect(Collectors.toSet());
+
+        if (type == Type.TRANSFER) {
+            if (accountIds.contains(finalSource)) {
+                pending.setDirection(Direction.WITHDRAWAL);
+            } else if (accountIds.contains(finalDestination)) {
+                pending.setDirection(Direction.DEPOSIT);
+            }
+        } else if (type == Type.DEPOSIT || type == Type.WITHDRAWAL) {
+
+            pending.setDirection(Direction.valueOf(type.name()));
+        }
 
         try {
             transactionTemplate.execute(status -> transactions.saveAndFlush(pending));
@@ -274,7 +293,7 @@ public class TransactionService {
 
     private TransactionRecord sameRequest(TransactionRecord existing, Type type, String source,
                                           String destination, BigDecimal amount, String currency,
-                                          Long customerId) {
+                                          UUID customerId) {
         boolean matches = existing.getType() == type
                 && existing.getAmount().compareTo(amount) == 0
                 && Objects.equals(existing.getSourceAccount(), source)
@@ -287,12 +306,12 @@ public class TransactionService {
         return existing;
     }
 
-    private void validateRequest(Type type, BigDecimal amount, String currency, String key, Long customerId) {
+    private void validateRequest(Type type, BigDecimal amount, String currency, String key, UUID customerId) {
         if (key == null || key.isBlank() || key.length() > 128) {
             throw badRequest("Idempotency-Key must have 1 to 128 characters");
         }
-        if (customerId == null || customerId <= 0) {
-            throw badRequest("Customer ID must be positive");
+        if (customerId == null) {
+            throw badRequest("Customer ID is required");
         }
         if (amount == null || amount.signum() <= 0 || amount.scale() > 2
                 || amount.precision() - amount.scale() > 17) {
@@ -421,7 +440,6 @@ public class TransactionService {
         }
 
 
-
         List<Long> accountIds = getAccountIds(jwt);
 
         if (!accountIds.contains(accountId)) {
@@ -472,7 +490,7 @@ public class TransactionService {
     }
 
     public SummaryResponse getSummary(Jwt jwt) {
-       List<Long> accountIds = getAccountIds(jwt);
+        List<Long> accountIds = getAccountIds(jwt);
 
         YearMonth currentMonth = YearMonth.now();
 
@@ -490,9 +508,10 @@ public class TransactionService {
                 .toInstant();
 
 
-        return transactions.getSummaryByAccountId(accountIds,startDate,endDate);
+        return transactions.getSummaryByAccountId(accountIds, startDate, endDate);
 
     }
+
     public List<MonthlyTransactionResponse> getMonthlyAnalytics(Jwt jwt) {
         List<Long> accountIds = getAccountIds(jwt);
 
@@ -504,8 +523,9 @@ public class TransactionService {
         Instant endDate = currentMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC)
                 .toInstant();
 
-        return transactions.getMonthlyAnalytics(accountIds,startDate,endDate);
+        return transactions.getMonthlyAnalytics(accountIds, startDate, endDate);
     }
+
     public TransactionOverviewResponse getTransactionOverview(Jwt jwt) {
         List<Long> accountIds = getAccountIds(jwt);
         YearMonth currentMonth = YearMonth.now();

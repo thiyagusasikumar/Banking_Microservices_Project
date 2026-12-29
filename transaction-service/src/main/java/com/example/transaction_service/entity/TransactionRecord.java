@@ -1,5 +1,6 @@
 package com.example.transaction_service.entity;
 
+import com.example.transaction_service.constants.Direction;
 import com.example.transaction_service.constants.Status;
 import com.example.transaction_service.constants.Type;
 import lombok.AllArgsConstructor;
@@ -9,6 +10,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.*;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -36,7 +38,7 @@ public class TransactionRecord {
     private String destinationAccount;
 
     @Column(name = "customer_id")
-    private Long customerId;
+    private UUID customerId;
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
@@ -51,6 +53,10 @@ public class TransactionRecord {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Status status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name="direction",nullable = false)
+    private Direction direction;
 
     @Column(name = "idempotency_key", nullable = false)
     private String idempotencyKey;

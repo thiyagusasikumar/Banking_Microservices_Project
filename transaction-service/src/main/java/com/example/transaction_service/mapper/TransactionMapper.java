@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 public class TransactionMapper {
 
     public TransactionResponse toResponse(TransactionRecord record) {
-        return new TransactionResponse(record.getReference(), record.getType(), record.getStatus(),
+        return new TransactionResponse(record.getReference(), record.getType(),record.getDirection(), record.getStatus(),
                 record.getSourceAccount(), record.getDestinationAccount(), record.getAmount(),
                 record.getCurrency(), record.getFailureReason(), record.getCreatedAt(), record.getUpdatedAt());
     }

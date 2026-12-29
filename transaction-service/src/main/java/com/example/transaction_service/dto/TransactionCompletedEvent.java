@@ -16,9 +16,9 @@ public record TransactionCompletedEvent(
 
         Long destinationAccountId,
 
-        Long customerId,
+        UUID customerId,
 
-        Long receiverId,
+        UUID receiverId,
 
         String transactionType,
 

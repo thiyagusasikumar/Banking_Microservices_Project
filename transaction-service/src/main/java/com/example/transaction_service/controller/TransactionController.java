@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/transactions")
@@ -74,13 +75,10 @@ public class TransactionController {
                 .body(mapper.toResponse(record));
     }
 
-    private Long customerId(Jwt jwt) {
+    private UUID customerId(Jwt jwt) {
         try {
-            long customerId = Long.parseLong(jwt.getClaimAsString("customer_id"));
-            if (customerId > 0) {
-                return customerId;
-            }
-        } catch (NumberFormatException | NullPointerException ignored) {
+            return UUID.fromString(jwt.getClaimAsString("customer_id"));
+        } catch (IllegalArgumentException | NullPointerException ignored) {
             // Report malformed or missing identity claims consistently as unauthorized.
         }
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,

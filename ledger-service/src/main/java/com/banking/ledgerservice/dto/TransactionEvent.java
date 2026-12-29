@@ -3,6 +3,7 @@ package com.banking.ledgerservice.dto;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.UUID;
 
 public record TransactionEvent (
         String eventId,
@@ -15,9 +16,9 @@ public record TransactionEvent (
 
         Long destinationAccountId,
 
-        Long customerId,
+        UUID customerId,
 
-        Long receiverId,
+        UUID receiverId,
 
         String transactionType,
 
