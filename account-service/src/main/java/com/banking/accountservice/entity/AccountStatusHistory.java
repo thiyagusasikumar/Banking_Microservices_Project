@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "account_status_history")
@@ -37,5 +37,5 @@ public class AccountStatusHistory {
     private String changedBy;
 
     @Column(nullable = false)
-    private LocalDateTime changedAt;
+    private Instant changedAt;
 }

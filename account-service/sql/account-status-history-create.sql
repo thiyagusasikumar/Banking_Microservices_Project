@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS account_status_history (
     new_status VARCHAR(30) NOT NULL,
     reason VARCHAR(500) NOT NULL,
     changed_by VARCHAR(255) NOT NULL,
-    changed_at TIMESTAMP NOT NULL
+    changed_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_account_status_history_account

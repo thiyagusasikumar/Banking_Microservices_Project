@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -79,7 +79,7 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account balance must be zero to close");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         AccountStatusHistory history = new AccountStatusHistory();
         history.setAccountId(account.getId());
         history.setPreviousStatus(account.getAccountStatus());

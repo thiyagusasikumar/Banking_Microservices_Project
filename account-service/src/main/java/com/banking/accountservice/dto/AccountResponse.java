@@ -5,7 +5,7 @@ import com.banking.accountservice.constant.AccountType;
 import lombok.*;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 
@@ -21,7 +21,7 @@ public class AccountResponse {
     private BigDecimal balance;
     private String currency;
     private AccountStatus accountStatus;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private Instant createdAt;
+    private Instant updatedAt;
     private BranchResponse branch;
 }

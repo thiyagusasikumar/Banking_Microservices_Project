@@ -23,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -83,7 +82,7 @@ public class AccountServiceImpl implements AccountService {
 
         account.setBalance(BigDecimal.ZERO);
         account.setAccountStatus(AccountStatus.ACTIVE);
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         account.setCreatedAt(now);
         account.setUpdatedAt(now);
 
@@ -194,7 +193,7 @@ public class AccountServiceImpl implements AccountService {
         }
 
         account.setAccountType(request.getAccountType());
-        account.setUpdatedAt(LocalDateTime.now());
+        account.setUpdatedAt(Instant.now());
 
         Account savedAccount = accountRepository.save(account);
 
@@ -324,7 +323,7 @@ public class AccountServiceImpl implements AccountService {
             reject(posting, "Destination account is not ACTIVE or currency does not match");
         } else {
             account.setBalance(account.getBalance().add(posting.getAmount()));
-            account.setUpdatedAt(LocalDateTime.now());
+            account.setUpdatedAt(Instant.now());
             posting.setStatus(PostingStatus.APPLIED);
         }
     }
@@ -339,7 +338,7 @@ public class AccountServiceImpl implements AccountService {
             reject(posting, "Insufficient balance");
         } else {
             account.setBalance(account.getBalance().subtract(posting.getAmount()));
-            account.setUpdatedAt(LocalDateTime.now());
+            account.setUpdatedAt(Instant.now());
             posting.setStatus(PostingStatus.APPLIED);
         }
     }
@@ -367,8 +366,8 @@ public class AccountServiceImpl implements AccountService {
         } else {
             source.setBalance(source.getBalance().subtract(posting.getAmount()));
             destination.setBalance(destination.getBalance().add(posting.getAmount()));
-            source.setUpdatedAt(LocalDateTime.now());
-            destination.setUpdatedAt(LocalDateTime.now());
+            source.setUpdatedAt(Instant.now());
+            destination.setUpdatedAt(Instant.now());
             posting.setStatus(PostingStatus.APPLIED);
         }
     }

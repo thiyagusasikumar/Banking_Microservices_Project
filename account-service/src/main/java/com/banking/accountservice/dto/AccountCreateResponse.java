@@ -5,7 +5,7 @@ import com.banking.accountservice.constant.AccountType;
 
 import java.math.BigDecimal;
 import java.util.UUID;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record AccountCreateResponse(
         Long id,
@@ -15,8 +15,8 @@ public record AccountCreateResponse(
         BigDecimal balance,
         String currency,
         AccountStatus accountStatus,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
+        Instant createdAt,
+        Instant updatedAt,
         Long branchId
         ) {
 }

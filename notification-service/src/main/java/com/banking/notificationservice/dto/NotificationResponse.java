@@ -3,7 +3,6 @@ package com.banking.notificationservice.dto;
 import lombok.*;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 
 @Getter
 @Setter

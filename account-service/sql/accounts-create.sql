@@ -1,6 +1,6 @@
 -- Run manually in the account-service PostgreSQL database.
 -- Matches the current Account entity: Long IDs, two decimal places,
--- LocalDateTime timestamps, and the current AccountStatus enum values.
+-- Instant timestamps stored with time zone, and the current AccountStatus enum values.
 -- For a new database; existing schemas require a reviewed migration.
 CREATE SEQUENCE IF NOT EXISTS account_number_seq START WITH 1000000000 INCREMENT BY 1;
 CREATE TABLE accounts (
@@ -13,8 +13,8 @@ CREATE TABLE accounts (
                           account_status VARCHAR(30) NOT NULL,
                           version BIGINT NOT NULL DEFAULT 0,
                           branch_id BIGINT NOT NULL DEFAULT 0,
-                          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                          created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                          updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
                           CONSTRAINT chk_account_type
                               CHECK (account_type IN ('SAVINGS', 'CURRENT')),

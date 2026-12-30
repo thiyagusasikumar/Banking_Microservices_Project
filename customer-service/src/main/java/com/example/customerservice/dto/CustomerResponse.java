@@ -4,7 +4,7 @@ import com.example.customerservice.constants.CustomerStatus;
 import com.example.customerservice.constants.Gender;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record CustomerResponse(
@@ -18,7 +18,7 @@ public record CustomerResponse(
         String alternatePhoneNumber,
         AddressRequest address,
         CustomerStatus customerStatus,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        Instant createdAt,
+        Instant updatedAt
 ) {
 }
